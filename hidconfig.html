@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.27.3</title>
+<title>HID Config 30.28</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1499,6 +1499,8 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
         <button onclick="document.getElementById('setimport').click()">📥 Import Typinator .txt</button></label>
       <label style="margin:0;display:inline"><input type="checkbox" id="setimportrx"> import as regex set</label>
     </div>
+    <!-- 30.28: regex rules the engine could not compile or found slow -->
+    <div id="rxwarn" style="display:none;color:var(--warn);font-size:.78rem;margin:.3rem 0"></div>
     <div id="setlist" class="pills"></div>
     <div id="setdescwrap" style="display:none;margin:.4rem 0">
       <label for="setdesc">Description of this set <span class="muted">— what it
@@ -1658,6 +1660,63 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
       Windows UNC path. A semicolon-wrapped tag collides with none of them, and it reads as an
       open/close pair, so another note type is just another letter.</p>
     </details>
+  </div>
+  <!-- 30.28: the time inline calculator. What counts as a formula is two
+       patterns in cfg.time_calc, built from the ticks or typed directly. -->
+  <div class="panel" id="timecalcpanel" data-uikey="timecalc">
+    <h2 style="font-size:1rem">⏱ Time inline calculator — <code>8:46:28 + 12:16 ==</code></h2>
+    <p class="muted" style="font-size:.8rem">Type a formula with times in it, then the ending below: the
+    answer is typed after it (<code>8:46 + 0:20 ==</code> → <code>8:46 + 0:20 = 9:06</code>). Between the
+    opening and closing marks the formula is replaced by its answer (<code>=8:46+0:20=</code> →
+    <code>9:06</code>). A time ± a time is a time; a time × or ÷ a number is a time; a time ÷ a time is a
+    number. Nothing wraps at midnight: <code>23:30 + 1:00</code> is <code>24:30</code>. Separate from the
+    maths calculator, which still gets any formula with no time in it.</p>
+    <div style="font-size:.8rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:center">
+      <label style="margin:0"><input type="checkbox" id="tcon"> On</label>
+      <span><code>12:16</code> means
+        <label style="margin:0;display:inline"><input type="radio" name="tcshort" value="hm"> hours:minutes</label>
+        <label style="margin:0;display:inline"><input type="radio" name="tcshort" value="ms"> minutes:seconds</label>
+        <span class="muted">(three parts are always h:mm:ss)</span></span>
+    </div>
+    <div id="tcbuild" style="font-size:.8rem;margin-top:.45rem;border-top:1px dashed var(--line);padding-top:.4rem">
+      <b>What counts as a formula</b>
+      <span class="muted" style="font-size:.74rem">— times like <code>8:46</code> and <code>8:46:28</code> always do.</span>
+      <div style="display:flex;gap:.9rem;flex-wrap:wrap;margin-top:.25rem">
+        <label style="margin:0" title="90m, 1h30m, 45s, 1.5h"><input type="checkbox" id="tcunits"> lengths with units (<code>90m</code>, <code>1h30m</code>)</label>
+        <label style="margin:0" title="Needed to multiply or divide a time: 1:30 * 3"><input type="checkbox" id="tcnums"> plain numbers (<code>1:30 * 3</code>)</label>
+        <label style="margin:0"><input type="checkbox" id="tcparens"> brackets <code>( )</code></label>
+        <span>operators
+          <label style="margin:0;display:inline"><input type="checkbox" id="tcadd"> <code>+</code></label>
+          <label style="margin:0;display:inline"><input type="checkbox" id="tcsub"> <code>-</code></label>
+          <label style="margin:0;display:inline"><input type="checkbox" id="tcmul"> <code>*</code></label>
+          <label style="margin:0;display:inline"><input type="checkbox" id="tcdiv"> <code>/</code></label></span>
+      </div>
+      <div style="display:flex;gap:1.2rem;flex-wrap:wrap;margin-top:.35rem;align-items:center">
+        <label style="margin:0">Answer after the formula when it ends with
+          <input id="tcclose" maxlength="6" style="width:3.2rem;font-family:ui-monospace,monospace"></label>
+        <label style="margin:0">Answer instead of the formula between
+          <input id="tcopen" maxlength="6" style="width:3.2rem;font-family:ui-monospace,monospace"> and
+          <input id="tcrclose" maxlength="6" style="width:3.2rem;font-family:ui-monospace,monospace"></label>
+      </div>
+    </div>
+    <div style="font-size:.8rem;margin-top:.45rem">Try it: <input id="tctry" value="8:46:28 + 12:16 ==" style="width:15rem;font-family:ui-monospace,monospace">
+      → <b id="tctryout" style="font-family:ui-monospace,monospace"></b>
+      <span id="tctrynote" class="muted" style="font-size:.74rem;margin-left:.3rem"></span></div>
+    <details id="tcadv" style="margin-top:.4rem">
+      <summary class="muted" style="cursor:pointer;font-size:.78rem">Advanced: the two patterns themselves</summary>
+      <p class="muted" style="font-size:.74rem;margin:.3rem 0">Regular expressions, matched against the end of what
+      was just typed; the first <code>( )</code> group is the formula. Changing one here takes over from the
+      ticks above until you go back to them. The engine refuses a pattern that can stall typing and says so here.</p>
+      <label style="font-size:.78rem;margin:0">answer after
+        <input id="tcrxa" spellcheck="false" style="width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:.76rem"></label>
+      <label style="font-size:.78rem;margin:.25rem 0 0">answer instead
+        <input id="tcrxr" spellcheck="false" style="width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:.76rem"></label>
+      <button id="tcrxreset" class="txmini" style="margin-top:.3rem">back to the ticks</button>
+    </details>
+    <div id="tcerr" style="color:var(--err);font-size:.78rem;margin-top:.25rem"></div>
+    <div id="tcwarn" style="color:var(--warn);font-size:.78rem"></div>
+    <button id="tcreset" class="txmini" style="margin-top:.3rem">reset to the defaults</button>
+    <span id="tcnote" class="muted" style="font-size:.75rem;margin-left:.4rem"></span>
   </div>
   <!-- 30.27.3: Copy to Pi1's typing setting -->
   <div class="panel" id="frommacpanel" data-uikey="frommac">
@@ -1838,8 +1897,24 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
   <div class="bar">
     <button id="btscan" disabled>🔍 Scan (~12 s)</button>
     <button id="btlist" disabled>↻ Refresh list</button>
-    <span class="muted">Pairing a keyboard may print a passkey below — type it
-    on that keyboard and press Enter there.</span>
+    <button id="btpairlog" disabled title="Every pairing started from this page, with how it ended">🧾 Pairing log</button>
+    <span class="muted">To add a device: put it in pairing mode, Scan, then Pair. A keyboard
+    shows a code here to type on it.</span>
+  </div>
+  <!-- 30.29: one pairing at a time, streamed from Pi1 (bt_pair.py) -->
+  <div id="btpairbox" style="display:none;border:1px solid var(--hi);border-radius:8px;padding:.5rem .7rem;margin:.5rem 0;background:var(--panel2)">
+    <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
+      <b id="btpairtitle"></b>
+      <span id="btpairclock" class="muted" style="font-size:.78rem"></span>
+      <span style="flex:1"></span>
+      <button id="btpairstop" class="txmini">Stop</button>
+      <button id="btpairclose" class="txmini" style="display:none">Close</button>
+    </div>
+    <div id="btpairstep" style="font-size:.85rem;margin-top:.3rem"></div>
+    <div id="btpaircode" style="display:none;margin-top:.4rem;font-size:.85rem">Type
+      <b id="btpaircodenum" style="font-family:ui-monospace,monospace;font-size:1.6rem;letter-spacing:.15em;margin:0 .3rem"></b>
+      on that keyboard, then press <b>Enter</b> on it.</div>
+    <div id="btpairmsgs" class="muted" style="font-size:.76rem;margin-top:.3rem"></div>
   </div>
   <div id="btdevices"></div>
   <details open style="margin-top:.6rem"><summary style="cursor:pointer;font-weight:600">📡 Bluetooth logging</summary>
@@ -1890,6 +1965,11 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.28',items:[
+   {t:'Expansions: ⏱ Time inline calculator — 8:46:28 + 12:16 == types = 21:02:28, =8:46+0:20= becomes 9:06; separate from the maths one (engine 30.28)',k:'timecalc'},
+   {t:'What counts as a time formula is editable: ticks for units, numbers, brackets and operators, the marks that end it, a Try it box, and the patterns themselves under Advanced',k:'timecalc'},
+   {t:'A regex expansion that can stall typing, or does not compile, is listed above the expansion sets instead of failing silently',k:'rxwarn'},
+   {t:'Fixed: a note with a time range in it lost its opening tag',k:'timecalc'}]},
  {v:'30.27.3',items:[
    {t:'Expansions: ;;v;; countdown before the first Enter is now a setting (📋 Copy to Pi1 panel), 0 = none; the engine also types R/brace code without indentation and recognised code without comments (engine 30.27.1–30.27.3)',k:'frommac'}]},
  {v:'30.27',items:[
@@ -2630,6 +2710,7 @@ const _palWH={w:1,h:1};           // 29.20.1: size for new layout elements
 const _asgGrpSel=new Set();        // 29.20: selected Group cells (member ids)
 try{_groupEnableBoxes=localStorage.getItem('hc.grpenbox')==='1';}catch(_){}
 let layouts=null,editDev=null,editSel=null,btStat={},btKnown={},statTimer=null;
+let btWhy={};      // 30.29: mac -> {kind,text}, why the last Connect failed
 let editMulti=new Set();   // 19.1 #6: marquee-selected key indices in the layout editor
 let comboSel=[],seqSel=[],groupOn={},lastOrder='';
 // 26.4: the clip revision this page was served, echoed back on save.
@@ -2722,7 +2803,7 @@ if(on){markAlive();
   if(!_liveTimer)_liveTimer=setInterval(checkLive,LIVE_PING_MS);}
 else{if(_liveTimer){clearInterval(_liveTimer);_liveTimer=null;}
   $('conn').title='';}
-['read','write','dl','evon','evoff','clear','expread','expwrite','expwrite2','btscan','btlist','profload','profsave','engstat','setsave'].forEach(i=>{const el=$(i);if(el)el.disabled=!on;});}
+['read','write','dl','evon','evoff','clear','expread','expwrite','expwrite2','btscan','btlist','btpairlog','profload','profsave','engstat','setsave'].forEach(i=>{const el=$(i);if(el)el.disabled=!on;});}
 function pad(a){const u=new Uint8Array(RPT);u.set(a.slice(0,RPT));return u;}
 async function send(a,q=true){if(!device)return;await device.sendReport(0,pad(a));
 if(!q)log('→ 0x'+a[0].toString(16),'tx');}
@@ -2839,6 +2920,7 @@ normalize();snapCfg();render();updateCurProf();initTz();updateOsBtn();featureApp
       else if(fid===FROM_MAC_FID){const w=_fromMacWaiters;_fromMacWaiters=[];w.forEach(r=>r(obj||{}));}   // 30.27
       else if(fid===3){
         lastEng=obj;adoptEffective(obj);adoptAdvertised(obj);updateConStat();
+        try{tcWarnShow();}catch(e){}   // 30.28
         if($('mwsec')&&$('mwsec').open)try{renderMouseWrite();}catch(e){}   // 29.2
         // 26.5: the Test tab asks for a FRESH status at the start and end of
         // a run; resolve anyone waiting on this read.
@@ -3282,7 +3364,68 @@ function btLog(t){for(const id of['btout','btout2']){const el=$(id);
 async function btCmd(c,quiet){
   if(!quiet)btLog('\n$ '+c+'\n');
   await sendCmd(BT_CMD,BT_CMD_X,c);}
+/* 30.29: a pairing streamed from Pi1, one "PAIR <mac> <kind> <text>"
+   line per step (bt_pair.py), and the reason a Connect failed. */
+let btPairing=null;
+function btPairShow(){
+  const b=$('btpairbox'),p=btPairing;if(!b)return;
+  if(!p){b.style.display='none';return;}
+  b.style.display='';
+  $('btpairtitle').textContent=(p.repair?'Re-pairing ':'Pairing ')+(p.name?'“'+p.name+'” ':'')+p.mac;
+  $('btpairstep').textContent=p.step||'';
+  $('btpaircode').style.display=p.code&&!p.done?'':'none';
+  $('btpaircodenum').textContent=p.code||'';
+  $('btpairmsgs').textContent=p.msgs.join(' · ');
+  $('btpairstop').style.display=p.done?'none':'';
+  $('btpairclose').style.display=p.done?'':'none';
+  if(!p.done&&Date.now()>p.until+15000){   // Pi1 ends it at 90 s; no word since
+    p.done=true;clearInterval(p.timer);p.step='✗ no word from Pi1 — is the page still connected?';
+    return btPairShow();}
+  const left=Math.max(0,Math.round((p.until-Date.now())/1000));
+  $('btpairclock').textContent=p.done?'':left+' s left';}
+function btPairLine(mac,kind,text){
+  const p=btPairing;
+  if(!p||p.mac!==mac)return;
+  if(kind==='step')p.step=text;
+  else if(kind==='code')p.code=text;
+  else if(kind==='refused')p.msgs.push('refused a request: '+text);
+  else if(kind==='done'){
+    const m=text.match(/^(\S+) (code|nocode) ?(.*)$/)||[,'failed','nocode',text];
+    p.done=true;clearInterval(p.timer);
+    p.step=m[1]==='ok'?'✓ paired and connected'+(m[2]==='code'?' (with a code typed on it)':
+        ' — no code was used, as for a mouse: this pairing is not protected against a device listening in'):
+      m[1]==='paired'?'✓ paired — '+m[3]:
+      m[1]==='stopped'?'stopped — nothing more was done; Pi1 is not pairable':
+      '✗ '+(m[3]||'failed');
+    delete btWhy[mac];
+    setTimeout(()=>btCmd('list'),1500);}
+  btPairShow();}
+function btPairStart(mac,repair){
+  if(!/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac))return;
+  mac=mac.toUpperCase();
+  if(btPairing&&!btPairing.done){toast('a pairing is already running',true);return;}
+  const name=(btKnown[mac]||{}).name||'';
+  const who=(name?'“'+name+'” — a name the device chooses for itself, so check the address — ':'')+mac;
+  if(!confirm(repair
+      ?'Re-pair '+who+'?\n\nPi1 forgets its pairing with it first. If the new pairing does not finish, it stays unpaired until you pair it again.\n\nPut it in pairing mode now.'
+      :'Pair '+who+'?\n\nA paired keyboard can type into this computer through Pi1. Put it in pairing mode now.'))return;
+  switchTab('bt');
+  btPairing={mac,repair,name,step:'starting…',code:'',msgs:[],done:false,until:Date.now()+90000};
+  btPairing.timer=setInterval(btPairShow,1000);
+  btPairShow();
+  btCmd((repair?'repair ':'pairnew ')+mac);}
+window.btPairStart=btPairStart;
 function btResult(text){
+  // 30.29: PAIR and CONNECT lines are for the page; the rest is the log
+  const keep=[];
+  for(const l of text.split('\n')){
+    let m=l.match(/^PAIR ((?:[0-9A-F]{2}:){5}[0-9A-F]{2}) (\w+) ?(.*)$/);
+    if(m){btPairLine(m[1],m[2],m[3]);keep.push('· '+m[2]+' '+m[3]);continue;}
+    m=l.match(/^CONNECT ((?:[0-9A-F]{2}:){5}[0-9A-F]{2}) (ok|fail)(?: (\w+) (.*))?$/);
+    if(m){if(m[2]==='ok')delete btWhy[m[1]];else btWhy[m[1]]={kind:m[3],text:m[4]||''};
+      keep.push(m[2]==='ok'?'connected':'not connected: '+(m[4]||''));continue;}
+    keep.push(l);}
+  text=keep.join('\n');
   const slines=text.split('\n').filter(l=>l.trim());
   if(slines.length&&slines.every(l=>/^STATUS /.test(l))){
     for(const l of slines){const m=l.match(/^STATUS (\S+) (yes|no)/);
@@ -3309,6 +3452,7 @@ function btResult(text){
     <td>${conn?'<span class="status on">connected</span>':paired?'<span class="status">paired</span>':''}</td>
     <td style="text-align:right">
     ${!paired?`<button data-bt="pair" data-mac="${mac}">Pair</button>`:''}
+    ${paired?`<button data-bt="repair" data-mac="${mac}" title="Forget this pairing and pair it again — for a device paired to something else since">Re-pair</button>`:''}
     ${paired&&!conn?`<button data-bt="connect" data-mac="${mac}">Connect</button>`:''}
     ${conn?`<button data-bt="disconnect" data-mac="${mac}">Disconnect</button>`:''}
     ${paired?`<button data-bt="remove" data-mac="${mac}">Remove</button>`:''}
@@ -3317,7 +3461,7 @@ function btResult(text){
   box.onclick=e=>{const b=e.target.closest('[data-bt]');if(!b)return;
     const mac=b.dataset.mac,a=b.dataset.bt;
     if(!/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac))return;
-    if(a==='pair')btPairFlow(mac);
+    if(a==='pair'||a==='repair')btPairStart(mac,a==='repair');
     else if(a==='remove'){if(confirm('Remove '+((secs[mac]||{}).name||mac)+'?'))btAction('remove',mac);}
     else btAction(a,mac);};}
 window.btCmd=btCmd;
@@ -3325,11 +3469,10 @@ window.btAction=async(verb,mac)=>{await btCmd(verb+' '+mac);
   // state chips come from parsing `bluetoothctl devices ...`; refresh them
   // after the action settles so the table reflects the Pi's real state
   setTimeout(()=>btCmd('list'), verb==='connect'?5000:2500);};
-window.btPairFlow=async mac=>{await btCmd('pair '+mac);
-  setTimeout(()=>btCmd('trust '+mac),4000);
-  setTimeout(()=>btCmd('connect '+mac),8000);
-  setTimeout(()=>btCmd('list'),12000);};
 $('btscan').onclick=()=>btCmd('scan');
+$('btpairlog').onclick=()=>btCmd('pairlog');
+$('btpairstop').onclick=()=>btCmd('pairstop');
+$('btpairclose').onclick=()=>{btPairing=null;btPairShow();};
 $('btlist').onclick=()=>btCmd('list');
 /* ---- per-device connection status ---- */
 function boundMacs(){return cfg?allDevices().map(d=>d.mac).filter(Boolean):[];}
@@ -3355,6 +3498,7 @@ let lastEng=null;
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&device&&!editDev&&!_reading&&!_readQ.length)getFile(3);});
 window.btConnectDev=mac=>{
+  delete btWhy[mac];
   btStat[mac]=undefined;updateConStat();
   btCmd('connect '+mac);
   [6000,12000,20000].forEach(t=>setTimeout(()=>btCmd('status '+mac,true),t));};
@@ -3454,8 +3598,12 @@ function updateConStat(){
       chip.innerHTML+=CARET;
       card&&card.classList.remove('disconnected');}
     else if(st===false){
+      // 30.29: why the last Connect failed, from bluetoothd's own log
+      const why=btWhy[d.mac];
       chip.innerHTML=`<span class="dot" title="click for details" style="cursor:pointer" onclick="event.stopPropagation();btDiag('${d.mac}')"></span> disconnected
-        <button onclick="event.stopPropagation();btConnectDev('${d.mac}')">Connect</button>`;
+        <button onclick="event.stopPropagation();btConnectDev('${d.mac}')">Connect</button>`
+        +(why?` <span style="color:var(--warn);font-size:.75rem" title="${esc(why.text)}">${why.kind==='forgot'?'⚠ it has forgotten Pi1':why.kind==='off'?'no answer: off, asleep or on another device':'⚠ '+esc(why.text)}</span>`
+          +(why.kind==='forgot'?` <button onclick="event.stopPropagation();btPairStart('${d.mac}',true)">Re-pair…</button>`:''):'');
       chip.innerHTML+=CARET;
       card&&card.classList.add('disconnected');}
     else chip.innerHTML=`<span class="dot unk" title="click for details" style="cursor:pointer" onclick="event.stopPropagation();btDiag('${d.mac}')"></span> checking…`+CARET;}
@@ -14059,10 +14207,175 @@ function fmCountSet(s){
   if(v)v.addEventListener('change',()=>{
     if(v.value===''){fmCountShow();return;}
     fmCountSet(v.value);});})();
+/* 30.28: the time inline calculator. cfg.time_calc = {on, short, append,
+   replace, build}; absent = the engine's defaults (time_calc.py DEFAULTS,
+   which tcPatterns(TC_BUILD_DEF) reproduces -- test_time_calc_ui). `build`
+   is the ticks the two patterns were made from, or {raw:true} when they
+   were typed. Shown from cfg; written only on a change. */
+const TC_BUILD_DEF={units:true,nums:true,parens:true,ops:'+-*/',close:'==',open:'=',rclose:'='};
+function tcRxEsc(x){return String(x).replace(/[.*+?^${}()|[\]\\\/-]/g,'\\$&');}
+function tcPatterns(b){
+  const T='\\d+:\\d\\d(?::\\d\\d)?',U='(?:\\d+(?:\\.\\d+)?[hms])+',N='\\d+(?:\\.\\d+)?';
+  const op='(?:'+[T,b.units&&U,b.nums&&N].filter(Boolean).join('|')+')';
+  const ops='['+['+','-','*','/'].filter(c=>b.ops.includes(c)).map(c=>c==='-'?'\\-':c).join('')+']';
+  const p1=b.parens?'\\(*':'',p2=b.parens?'\\)*':'';
+  const f=p1+op+p2+'(?:\\s*'+ops+'\\s*'+p1+op+p2+')+';
+  const lit=x=>x==='=='||x==='='?x:tcRxEsc(x);
+  return {append:'(?<![\\d:.])('+f+')\\s*'+lit(b.close),
+          replace:lit(b.open)+' ?('+f+') ?'+lit(b.rclose)};}
+const TC_DEF=Object.assign({on:true,short:'hm'},tcPatterns(TC_BUILD_DEF));
+function tcState(){
+  const t=(cfg&&cfg.time_calc&&typeof cfg.time_calc==='object')?cfg.time_calc:{};
+  const raw=!!(t.build&&t.build.raw);
+  const b=Object.assign({},TC_BUILD_DEF,raw?{}:(t.build||{}));
+  return {on:t.on!==false,short:t.short==='ms'?'ms':'hm',raw,build:b,
+          append:typeof t.append==='string'?t.append:TC_DEF.append,
+          replace:typeof t.replace==='string'?t.replace:TC_DEF.replace};}
+/* The engine's evaluator (time_calc.evaluate), for the Try it box: the
+   answer as text, or null. test_time_calc_ui holds the two together. */
+function tcEval(expr,short){
+  expr=String(expr||'').replace(/\s+$/,'');
+  if(!expr||expr.length>120)return null;
+  const rx=/\s*(?:(\d+):(\d\d)(?::(\d\d))?(?![\d:])|((?:\d+(?:\.\d+)?[hms])+)(?![\w.:])|(\d+(?:\.\d+)?)(?![\w.:])|([-+*/()]))/y;
+  const toks=[];let secs=false,i=0,any=false;
+  while(i<expr.length){
+    rx.lastIndex=i;const m=rx.exec(expr);if(!m)return null;i=rx.lastIndex;
+    if(m[1]!==undefined){
+      let h=0,mi=0,s=0,lead=0;
+      if(m[3]!==undefined){h=+m[1];mi=+m[2];s=+m[3];secs=true;}
+      else if(short==='ms'){lead=(+m[1])*60;s=+m[2];secs=true;}
+      else{h=+m[1];mi=+m[2];}
+      if(mi>59||s>59)return null;
+      toks.push(['t',h*3600+lead+mi*60+s]);any=true;}
+    else if(m[4]!==undefined){
+      let tot=0;for(const u of m[4].matchAll(/(\d+(?:\.\d+)?)([hms])/g)){
+        tot+=(+u[1])*{h:3600,m:60,s:1}[u[2]];if(u[2]==='s')secs=true;}
+      toks.push(['t',tot]);any=true;}
+    else if(m[5]!==undefined)toks.push(['n',+m[5]]);
+    else toks.push(['op',m[6]]);}
+  if(!any)return null;
+  let p=0;const BAD={};
+  const isOp=c=>p<toks.length&&toks[p][0]==='op'&&toks[p][1]===c;
+  const apply=(op,x,y)=>{
+    if(op==='+'||op==='-'){if(x[0]!==y[0])throw BAD;return [x[0],op==='+'?x[1]+y[1]:x[1]-y[1]];}
+    if(op==='*'){if(x[0]==='t'&&y[0]==='t')throw BAD;
+      return [(x[0]==='t'||y[0]==='t')?'t':'n',x[1]*y[1]];}
+    if(y[1]===0||(x[0]==='n'&&y[0]==='t'))throw BAD;
+    return [x[0]===y[0]?'n':'t',x[1]/y[1]];};
+  const unary=()=>{
+    if(p>=toks.length)throw BAD;
+    const t=toks[p++];
+    if(t[0]!=='op')return [t[0],t[1]];
+    if(t[1]==='-'){const u=unary();return [u[0],-u[1]];}
+    if(t[1]==='('){const v=sum();if(!isOp(')'))throw BAD;p++;return v;}
+    throw BAD;};
+  const term=()=>{let v=unary();
+    while(isOp('*')||isOp('/')){const op=toks[p++][1];v=apply(op,v,unary());}return v;};
+  const sum=()=>{let v=term();
+    while(isOp('+')||isOp('-')){const op=toks[p++][1];v=apply(op,v,term());}return v;};
+  let r;try{r=sum();}catch(e){if(e===BAD||e instanceof RangeError)return null;throw e;}
+  if(p!==toks.length||!isFinite(r[1])||Math.abs(r[1])>1e12)return null;
+  if(r[0]==='t'){
+    let tot=Math.floor(r[1]+0.5);const sign=tot<0?'-':'';tot=Math.abs(tot);
+    const h=Math.floor(tot/3600),m=Math.floor(tot%3600/60),s=tot%60,p2=n=>String(n).padStart(2,'0');
+    if(short==='ms'&&!h)return sign+m+':'+p2(s);
+    return (secs||s)?sign+h+':'+p2(m)+':'+p2(s):sign+h+':'+p2(m);}
+  const out=r[1].toFixed(6).replace(/0+$/,'').replace(/\.$/,'');
+  return out==='-0'?'0':out;}
+/* What typing `text` would leave on screen: {out} or {why}. */
+function tcTry(text,st){
+  for(const mode of ['replace','append']){
+    let rx;try{rx=new RegExp('(?:'+st[mode]+')$');}catch(e){continue;}
+    const m=rx.exec(text);if(!m||m[1]===undefined)continue;
+    const v=tcEval(m[1],st.short);
+    if(v===null)return {why:`“${m[1]}” is read as a formula, but it has no time answer`};
+    return {out:text.slice(0,m.index)+(mode==='replace'?v:m[1].replace(/\s+$/,'')+' = '+v)};}
+  return {why:'not a formula — nothing would be typed'};}
+function tcCheck(p){
+  if(typeof p!=='string'||!p||p.length>600)return 'a pattern is 1–600 characters';
+  let n;try{n=new RegExp('(?:'+p+')$|').exec('').length-1;}catch(e){return e.message;}
+  return n<1?'no ( ) group round the formula':'';}
+function tcShow(){
+  const on=$('tcon');if(!on)return;
+  const st=tcState(),b=st.build,foc=document.activeElement;
+  const set=(id,v)=>{const el=$(id);if(el&&el!==foc)el.value=v;};
+  on.checked=st.on;
+  document.querySelectorAll('input[name=tcshort]').forEach(r=>{r.checked=r.value===st.short;});
+  [['tcunits',b.units],['tcnums',b.nums],['tcparens',b.parens],['tcadd',b.ops.includes('+')],
+   ['tcsub',b.ops.includes('-')],['tcmul',b.ops.includes('*')],['tcdiv',b.ops.includes('/')]]
+    .forEach(([id,v])=>{$(id).checked=!!v;});
+  set('tcclose',b.close);set('tcopen',b.open);set('tcrclose',b.rclose);
+  set('tcrxa',st.append);set('tcrxr',st.replace);
+  $('tcbuild').style.opacity=st.raw?.45:1;
+  $('tcbuild').querySelectorAll('input').forEach(el=>{el.disabled=!cfg||st.raw;});
+  ['tcon','tcrxa','tcrxr','tcreset'].forEach(id=>{$(id).disabled=!cfg;});
+  document.querySelectorAll('input[name=tcshort]').forEach(r=>{r.disabled=!cfg;});
+  $('tcrxreset').style.display=st.raw?'':'none';
+  $('tcnote').textContent=!cfg?'read the device first':
+    !cfg.time_calc?'(the engine defaults)':st.raw?'using the patterns under Advanced':'';
+  tcTryShow();tcWarnShow();}
+function tcTryShow(){
+  const t=$('tctry'),o=$('tctryout'),n=$('tctrynote');if(!t||!o)return;
+  const st=tcState();
+  if(!st.on){o.textContent='';n.textContent='the calculator is off';return;}
+  const r=tcTry(t.value,st);
+  o.textContent=r.out===undefined?'':r.out;n.textContent=r.why||'';}
+/* 30.28: what the ENGINE said (status payload) -- its refusals of these
+   settings, and regex expansions it could not compile or found slow. */
+function tcWarnShow(){
+  const w=$('tcwarn'),tw=(lastEng&&lastEng.time_calc_warnings)||[];
+  if(w)w.textContent=tw.length?'⚠ the engine: '+tw.join(' · '):'';
+  const x=$('rxwarn'),rw=(lastEng&&lastEng.regex_warnings)||[];
+  if(x){x.style.display=rw.length?'':'none';
+    x.innerHTML=rw.length?'⚠ '+rw.length+' regex expansion'+(rw.length>1?'s':'')+' the engine flagged:<br>'
+      +rw.map(r=>`<b>${esc(r.set)}</b> <code>${esc(r.trigger)}</code> — ${esc(r.why)}`).join('<br>'):'';}}
+function tcWrite(st,what){
+  if(!cfg){toast('read the device first',true);tcShow();return false;}
+  const er=$('tcerr');
+  const bad=tcCheck(st.append)||tcCheck(st.replace);
+  if(bad){er.textContent=bad+' — not saved';return false;}
+  er.textContent='';
+  const out={on:st.on,short:st.short,append:st.append,replace:st.replace,
+             build:st.raw?{raw:true}:st.build};
+  const isDef=out.on&&out.short==='hm'&&!st.raw&&out.append===TC_DEF.append&&out.replace===TC_DEF.replace
+    &&JSON.stringify(st.build)===JSON.stringify(TC_BUILD_DEF);
+  if(isDef)delete cfg.time_calc;else cfg.time_calc=out;
+  toast(`time calculator: ${what} · ${cfgSaveNow()}`);
+  tcShow();return true;}
+(function(){
+  if(!$('tcon'))return;
+  const fromTicks=()=>{
+    const st=tcState(),er=$('tcerr');
+    const b={units:$('tcunits').checked,nums:$('tcnums').checked,parens:$('tcparens').checked,
+      ops:[['tcadd','+'],['tcsub','-'],['tcmul','*'],['tcdiv','/']].filter(([id])=>$(id).checked).map(x=>x[1]).join(''),
+      close:$('tcclose').value.trim(),open:$('tcopen').value.trim(),rclose:$('tcrclose').value.trim()};
+    if(!b.ops){er.textContent='a formula needs at least one operator — not saved';tcShow();return;}
+    if(!b.close||!b.open||!b.rclose){er.textContent='the marks cannot be empty — not saved';return;}
+    if(/[\d:\s]/.test(b.close+b.open+b.rclose)){er.textContent='a mark cannot hold digits, colons or spaces — not saved';return;}
+    st.raw=false;st.build=b;Object.assign(st,tcPatterns(b));
+    tcWrite(st,'what counts as a formula');};
+  ['tcunits','tcnums','tcparens','tcadd','tcsub','tcmul','tcdiv','tcclose','tcopen','tcrclose']
+    .forEach(id=>$(id).addEventListener('change',fromTicks));
+  $('tcon').addEventListener('change',()=>{const st=tcState();st.on=$('tcon').checked;tcWrite(st,st.on?'on':'off');});
+  document.querySelectorAll('input[name=tcshort]').forEach(r=>r.addEventListener('change',()=>{
+    if(!r.checked)return;const st=tcState();st.short=r.value;
+    tcWrite(st,'12:16 is '+(st.short==='ms'?'minutes:seconds':'hours:minutes'));}));
+  const fromRaw=()=>{const st=tcState();
+    const a=$('tcrxa').value.trim(),r=$('tcrxr').value.trim();
+    if(a===st.append&&r===st.replace)return;
+    st.append=a;st.replace=r;st.raw=true;tcWrite(st,'patterns');};
+  $('tcrxa').addEventListener('change',fromRaw);$('tcrxr').addEventListener('change',fromRaw);
+  $('tcrxreset').onclick=()=>{const st=tcState();st.raw=false;st.build=Object.assign({},TC_BUILD_DEF);
+    Object.assign(st,tcPatterns(st.build));tcWrite(st,'back to the ticks');};
+  $('tcreset').onclick=()=>{if(!cfg){toast('read the device first',true);return;}
+    $('tcerr').textContent='';
+    if(cfg.time_calc){delete cfg.time_calc;toast(`time calculator: the defaults · ${cfgSaveNow()}`);}
+    tcShow();};
+  $('tctry').addEventListener('input',tcTryShow);})();
 function renderExp(){
   if(!cfg)cfg={};if(!cfg.exp_names)cfg.exp_names={};
   try{renderPrimers();}catch(e){console.warn('primers',e);}   // 29.2.1
-  renderNoteTable();fmCountShow();
+  renderNoteTable();fmCountShow();tcShow();
   // 21.0: normalising reads both shapes and writes nothing; the write
   // happens on edit.
   renderDynTable(normDynView());
