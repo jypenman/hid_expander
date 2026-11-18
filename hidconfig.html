@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.29</title>
+<title>HID Config 30.30.1</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -879,6 +879,8 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
      </details>
    </div>
  </details>
+ <!-- 30.30: combos with a modifier in them, which the engine never fires -->
+ <div id="deadcombos" style="display:none;color:var(--warn);font-size:.8rem;margin:.3rem 0;border:1px solid var(--warn);border-radius:6px;padding:.35rem .5rem"></div>
  <div id="maprow">
  <div style="flex:1;min-width:0">
   <div class="bar" style="margin:.2rem 0;align-items:center;flex-wrap:wrap;gap:.4rem">
@@ -1965,6 +1967,14 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.30.1',items:[
+   {t:'Fixed: stuck, repeating keys while benchmarks ran — only one benchmark runs at a time now, and its Bluetooth pings pause while you type (engine 30.30.1)',k:'benchstrip'},
+   {t:'The ▶ benchmark button ignores a second press within 30 s',k:'benchstrip'},
+   {t:'Fixed: every finished benchmark was left as a zombie process on Pi1',k:'benchstrip'}]},
+ {v:'30.30',items:[
+   {t:'Fixed: Command+Tab pressed quickly arrived as a bare Tab, and Tab, Space and ` were held back 60 ms on every press — by combos with a modifier in them, which never fired (engine 30.30)',k:'deadcombos'},
+   {t:'Mapping tab lists combos with a modifier in them (they never fired), each with Remove',k:'deadcombos'},
+   {t:'Fixed: a key held back for a combo took on a modifier pressed after it (Space then Shift typed Shift+Space)',k:'deadcombos'}]},
  {v:'30.29',items:[
    {t:'Bluetooth: Pair and Re-pair from the page — one session on Pi1, each step shown as it happens, and a keyboard\'s code shown while it is needed (engine 30.29)',k:'btpairbox'},
    {t:'A device chip says why Connect failed: "it has forgotten Pi1" with a Re-pair button, or "no answer: off, asleep or on another device"',k:'btdevices'},
@@ -4756,7 +4766,8 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();undoStep(isUndo);});
 function render(){
   if(!cfg)return;
-  undoNote();                                                          // 30.23
+  undoNote();
+  try{renderDeadCombos();}catch(_){}                                   // 30.30                                                          // 30.23
   try{renderFocusChip();}catch(_){}     // 29.24.1: the top bar's focus,
                                         // from any tab. 25.6: the
                                         // held-effects cache lives for one
@@ -6337,6 +6348,29 @@ function asgSelect(r){
   // 20.9.8: clicking a row here is a request to edit, so it sets sel.edit.
   if(sel&&(sel.type==='key'||sel.type==='btn'))sel.edit=true;
   render();}
+/* 30.30: a combo with a modifier in it never fires -- modifiers never
+   reach the engine's combo detector -- and it held its other keys back
+   60 ms on every press (Cmd+Tab arriving as a bare Tab). The engine
+   ignores such combos now (dead_combos); this lists them to remove.
+   Modifier + key is a chord, which this page writes for that selection. */
+function deadCombos(){
+  return Object.entries((cfg&&cfg.combos)||{}).filter(([,c])=>
+    (c.keys||[]).some(u=>u>=0xE0&&u<=0xE7));}
+function renderDeadCombos(){
+  const box=$('deadcombos');if(!box)return;
+  const dead=deadCombos();
+  box.style.display=dead.length?'':'none';
+  if(!dead.length){box.innerHTML='';return;}
+  box.innerHTML=`⚠ <b>${dead.length} combo${dead.length>1?'s':''} with a modifier in ${dead.length>1?'them':'it'} — never fired</b>
+    <span class="muted">(a modifier + key is a chord; select the keys again to make one). Remove to stop the engine reporting them.</span>`
+    +dead.map(([id,c])=>`<div style="margin-top:.2rem">${esc(asgInputLabel({kind:'combo',keys:c.keys,dev:c.dev}))}
+      → ${esc(actShort(c.action))}${c.os?' <span class="muted">('+esc([].concat(c.os).join(', '))+')</span>':''}
+      <button class="txmini" data-deadcombo="${esc(id)}">Remove</button></div>`).join('');
+  box.querySelectorAll('[data-deadcombo]').forEach(b=>b.onclick=()=>{
+    const id=b.dataset.deadcombo;
+    if(!cfg.combos||!cfg.combos[id])return;
+    delete cfg.combos[id];render();
+    toast('removed '+id+' — Save to device to keep it');});}
 function asgDeleteRow(r){
   if(r.kind==='combo'){delete cfg.combos[r.id];return;}
   if(r.kind==='mc'){
@@ -17617,8 +17651,15 @@ function pfAdoptStats(eng){
   pfRenderStrip(pfLastStats);
 }
 
+let _pfRunAt=0;      // 30.30.1: when this page last asked for a benchmark
 function pfRunBenchmark(){
   if(!device){ toast('connect to the Pi first', true); return; }
+  // A benchmark pings every Bluetooth device for ~20 s; several at once
+  // held keys back long enough for the computer to repeat them. Pi1 also
+  // refuses a second one while one runs.
+  const ago=Date.now()-_pfRunAt;
+  if(ago<30000){ toast('a benchmark started '+Math.round(ago/1000)+' s ago — wait for it to finish', true); return; }
+  _pfRunAt=Date.now();
   const p = PREFS.bench;
   toast('benchmark requested — the Pi runs it, results appear here');
   // The engine owns the probes; the UI just asks. Sent on the profile
