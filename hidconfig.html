@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.28</title>
+<title>HID Config 30.29</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1965,6 +1965,11 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.29',items:[
+   {t:'Bluetooth: Pair and Re-pair from the page — one session on Pi1, each step shown as it happens, and a keyboard\'s code shown while it is needed (engine 30.29)',k:'btpairbox'},
+   {t:'A device chip says why Connect failed: "it has forgotten Pi1" with a Re-pair button, or "no answer: off, asleep or on another device"',k:'btdevices'},
+   {t:'🧾 Pairing log: every pairing started from the page, with how it ended and whether a code was used',k:'btpairlog'},
+   {t:'Fixed: two Bluetooth replies arriving at once could garble both',k:'btout'}]},
  {v:'30.28',items:[
    {t:'Expansions: ⏱ Time inline calculator — 8:46:28 + 12:16 == types = 21:02:28, =8:46+0:20= becomes 9:06; separate from the maths one (engine 30.28)',k:'timecalc'},
    {t:'What counts as a time formula is editable: ticks for units, numbers, brackets and operators, the marks that end it, a Try it box, and the patterns themselves under Advanced',k:'timecalc'},
@@ -3426,6 +3431,7 @@ function btResult(text){
       keep.push(m[2]==='ok'?'connected':'not connected: '+(m[4]||''));continue;}
     keep.push(l);}
   text=keep.join('\n');
+  if(text&&!text.endsWith('\n'))text+='\n';
   const slines=text.split('\n').filter(l=>l.trim());
   if(slines.length&&slines.every(l=>/^STATUS /.test(l))){
     for(const l of slines){const m=l.match(/^STATUS (\S+) (yes|no)/);
