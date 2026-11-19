@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.30.1</title>
+<title>HID Config 30.32</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1726,7 +1726,7 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
     <p class="muted" style="font-size:.8rem">On the Mac: right-click → Services → Copy to Pi1 (or its
     hotkey). Here: <code>;;v;;</code> types the first 2,000 characters, <code>;;v2;;</code> the next,
     and so on; <kbd>Esc</kbd> stops it. R and brace-language code is typed without its indentation
-    and comments. 📋 From Mac in the floating "Keys I'm learning" window copies all of it as sent.</p>
+    and comments. 📋  in the floating "Keys I'm learning" window copies all of it as sent.</p>
     <label style="font-size:.8rem" title="Before the first Enter of a part, the Pi types a countdown and waits, so Esc can stop an accidental ;;v;; before anything is sent. 0 = no countdown. Saved to the Pi when changed.">Countdown before the first Enter:
       <input id="fmcountval" type="number" min="0" max="30" step="1" style="width:3.5rem"> seconds</label>
     <span id="fmcountnote" class="muted" style="font-size:.75rem;margin-left:.4rem"></span>
@@ -1967,6 +1967,17 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.32',items:[
+   {t:'Assignments: ＋ Add in each group — the new mapping joins that group',k:'asgtbl'},
+   {t:'Assignments: ⧉ Copy a rule onto another input (same Output, note and groups), then change one part',k:'asgtbl'},
+   {t:'The floating window\'s 📋 shows the first two words of what it would copy',k:'focuschip'}]},
+ {v:'30.31',items:[
+   {t:'Usage: a macro row\'s “Does what” is the macro\'s name (Macro 44 · Click ☑ → Click ☑)',k:'usagebody'},
+   {t:'Link shortcuts to count as one (🔗): Copy line up | down is one row in Usage, with “ways” for each, and one rate in Training and on the practice keyboard',k:'usagebody'},
+   {t:'Shortcut sets: add your own shortcut to a set, or ⧉ duplicate one and edit it; shown as “yours”, apart from the cited list',k:'trackbody'},
+   {t:'Group ✎ suggests the groups there are, narrowing as you type',k:'usagebody'},
+   {t:'Group chips in sections (mouse.…, RStudio · …): click a section to show or hide it; Option/Alt+click to show only one group or section, again to go back',k:'usagebody'},
+   {t:'📊 chart: uses by group as bars, with the average per week',k:'usagebody'}]},
  {v:'30.30.1',items:[
    {t:'Fixed: stuck, repeating keys while benchmarks ran — only one benchmark runs at a time now, and its Bluetooth pings pause while you type (engine 30.30.1)',k:'benchstrip'},
    {t:'The ▶ benchmark button ignores a second press within 30 s',k:'benchstrip'},
@@ -1988,9 +1999,9 @@ const VERSION_HISTORY=[
  {v:'30.27.3',items:[
    {t:'Expansions: ;;v;; countdown before the first Enter is now a setting (📋 Copy to Pi1 panel), 0 = none; the engine also types R/brace code without indentation and recognised code without comments (engine 30.27.1–30.27.3)',k:'frommac'}]},
  {v:'30.27',items:[
-   {t:'Copy to Pi1: send text from the Mac (right-click → Services → Copy to Pi1, or a hotkey after ⌘C) over a key that can do nothing else',k:'focuschip'},
-   {t:';;v;; types the text from the Mac, 2,000 characters a part (;;v2;;, ;;v3;; …); Escape stops it, and a 4-second countdown comes before the first Enter (engine 30.27)',k:'focuschip'},
-   {t:'📋 From Mac in the floating "Keys I\'m learning" window copies all of it to this computer\'s clipboard',k:'focuschip'}]},
+   {t:'Copy to Pi1: send text From a mac (right-click → Services → Copy to Pi1, or a hotkey after ⌘C) over a key that can do nothing else',k:'focuschip'},
+   {t:';;v;; types the text From a mac, 2,000 characters a part (;;v2;;, ;;v3;; …); Escape stops it, and a 4-second countdown comes before the first Enter (engine 30.27)',k:'focuschip'},
+   {t:'📋  in the floating "Keys I\'m learning" window copies all of it to this computer\'s clipboard',k:'focuschip'}]},
  {v:'30.26',items:[
    {t:'Macros: Shared timings — a named wait used by several macros ($panel in the paste-from-history pack) is changed once, in all of them',k:'macrolist'},
    {t:'Paste from clipboard history, pack 4: n × Ctrl+V pastes oldest first, every item through Win+V, with one $panel wait for every opening — installed into the profile on request',k:'macrolist'},
@@ -2932,7 +2943,7 @@ normalize();snapCfg();render();updateCurProf();initTz();updateOsBtn();featureApp
         $('svcwarn').style.display='none';}
       else if(fid===2){layouts=obj&&typeof obj==='object'?obj:{};render();}
       else if(fid===8){testRuns=(obj&&obj.runs)||[];testHistMeta=obj||{};renderTestHistory();}
-      else if(fid===FROM_MAC_FID){const w=_fromMacWaiters;_fromMacWaiters=[];w.forEach(r=>r(obj||{}));}   // 30.27
+      else if(fid===FROM_MAC_FID){_ffMacPrev=fromMacPreview((obj||{}).text);const w=_fromMacWaiters;_fromMacWaiters=[];w.forEach(r=>r(obj||{}));}   // 30.27; 30.32 its preview
       else if(fid===3){
         lastEng=obj;adoptEffective(obj);adoptAdvertised(obj);updateConStat();
         try{tcWarnShow();}catch(e){}   // 30.28
@@ -7411,6 +7422,7 @@ let usageGroupHide = new Set();
 let usageSortRev = false;              // 29.0: the second click on a header
 let usageGroupFold = new Set();        // 29.0: collapsed groups
 let usageTwinOpen = new Set();         // 30.22: opened combined rows (view only)
+let _ugSolo = null;                    // 30.31: {key, prev} while Option+click shows one group
 try{ usageGroupFold = new Set(JSON.parse(localStorage.getItem('hc.ugrpfold')||'[]')); }catch(_){}
 try{ usageGroupHide = new Set(JSON.parse(localStorage.getItem('hc.ugrphide')||'[]')); }catch(_){}
 /* 29.21 (2026-10-08): filter chips: hide single-key swaps (output one key, no
@@ -7497,6 +7509,167 @@ function usageGroupCell(r){
       ? `<span${r.group.from === 'you' ? '' : ' class="muted"'}>${esc(r.group.g)}</span>`
       : '<span class="muted">—</span>'} <a class="mlink ugrpedit" data-uid="${esc(r.id)}"
       title="Set this row's group">✎</a></td>`;}
+
+// 30.31: "Macro 44 · Click ☑" -> its name in cfg.macro_names, else the one
+// recorded with the press.
+function usageMacroName(id){
+  const m = /^Macro (\d+)(?:\s*[·•]\s*(.*))?$/.exec(id); if(!m) return '';
+  return (((cfg && cfg.macro_names) || {})[m[1]] || m[2] || '').trim();}
+
+/* 30.31: a text box in the popover beside `anchor` whose suggestions narrow
+   as you type. With `sep` (',' or '|') it holds several values and the
+   suggestions follow the part after the last separator. Arrows pick, Enter
+   takes the picked one (or, with none picked, the box); onOk(text). */
+function pickText(anchor, o, onOk){
+  const p = $('popover'); if(!p) return;
+  p.dataset.kind = 'pick';
+  p.innerHTML = `<div style="font-size:.8rem;min-width:17rem;max-width:26rem">
+    ${o.title ? `<div class="muted" style="margin-bottom:.25rem;font-size:.74rem">${esc(o.title)}</div>` : ''}
+    <div class="bar" style="margin:0;gap:.2rem;flex-wrap:nowrap"><input type="text" class="pkin" style="flex:1;min-width:12rem"
+      value="${esc(o.value || '')}" placeholder="${esc(o.placeholder || '')}">
+      <button class="txmini pkok" title="Save (Enter)">✓</button><button class="txmini pkno" title="Cancel (Esc)">✕</button></div>
+    <div class="pklist" style="max-height:40vh;overflow:auto;margin-top:.2rem"></div></div>`;
+  placePopover(p, anchor.getBoundingClientRect(), 4);
+  const inp = p.querySelector('.pkin'), list = p.querySelector('.pklist'), sep = o.sep || '';
+  const opts = [...new Set(o.options || [])].filter(Boolean);
+  let hi = -1, shown = [];
+  const parts = () => sep ? inp.value.split(sep) : [inp.value];
+  const draw = () => {
+    const ps = parts(), q = ps[ps.length - 1].trim().toLowerCase();
+    const have = new Set(ps.slice(0, -1).map(s => s.trim().toLowerCase()));
+    const m = opts.filter(s => !have.has(s.toLowerCase()) && (!q || s.toLowerCase().includes(q)));
+    m.sort((a, b) => (b.toLowerCase().startsWith(q) - a.toLowerCase().startsWith(q)) || a.localeCompare(b));
+    shown = m.slice(0, 40); hi = Math.min(hi, shown.length - 1);
+    list.innerHTML = shown.map((s, i) => `<div class="pkopt" data-i="${i}" style="padding:.1rem .3rem;cursor:pointer;border-radius:4px${
+        i === hi ? ';background:var(--hi);color:#fff' : ''}">${esc(s)}</div>`).join('')
+      + (m.length > shown.length ? `<div class="muted" style="font-size:.7rem">… ${m.length - shown.length} more — keep typing</div>` : '')
+      + (!m.length && q ? '<div class="muted" style="font-size:.7rem">none yet — ✓ makes it</div>' : '');};
+  const take = i => { const s = shown[i]; if(s == null) return;
+    const ps = parts(); ps[ps.length - 1] = (ps.length > 1 ? ' ' : '') + s;
+    inp.value = ps.join(sep); hi = -1; draw(); inp.focus(); };
+  const out = e => { if(!p.contains(e.target)) close(); };
+  const close = () => { p.style.display = 'none'; document.removeEventListener('mousedown', out, true); };
+  const ok = () => { const v = inp.value; close(); onOk(v); };
+  list.onmousedown = e => { const d = e.target.closest('.pkopt'); if(d){ e.preventDefault(); take(+d.dataset.i); } };
+  inp.oninput = () => { hi = -1; draw(); };
+  inp.onkeydown = e => {
+    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault();
+      hi = Math.max(-1, Math.min(shown.length - 1, hi + (e.key === 'ArrowDown' ? 1 : -1))); draw(); }
+    else if(e.key === 'Enter'){ e.preventDefault(); if(hi >= 0) take(hi); else ok(); }
+    else if(e.key === 'Escape'){ e.preventDefault(); close(); }};
+  p.querySelector('.pkok').onclick = ok;
+  p.querySelector('.pkno').onclick = close;
+  setTimeout(() => document.addEventListener('mousedown', out, true), 0);
+  draw(); inp.focus(); inp.select();}
+// Every group name there is: mapping groups, his own, and every row's.
+function usageAllGroups(){
+  const s = new Set(Object.keys((cfg && cfg.mapping_groups) || {}));
+  for(const v of Object.values((cfg && cfg.usage_groups) || {}))
+    for(const x of String(v).split(',')) if(x.trim()) s.add(x.trim());
+  for(const kind of ['shortcuts', 'expansions'])
+    for(const [id] of Object.entries((usageData && usageData[kind]) || {}))
+      for(const g of usageGroupOf(id, kind, ((usageData.describe || {})[id]) || null).gs) if(g) s.add(g);
+  return [...s].sort((a, b) => a.localeCompare(b));}
+
+/* 30.31: shortcuts linked to count as one ("copy line up | down"):
+   cfg.usage_links = [[chord, ...], ...], written only on his edit. Usage
+   folds them into one row ("N ways" opens each); Training, the practice
+   keyboard and the shortcut sets count them together. Matched by
+   _chordNorm, so spelling and modifier order do not matter. */
+function linkOf(id){
+  const n = _chordNorm(id);
+  for(const L of ((cfg && cfg.usage_links) || [])) if(L.some(x => _chordNorm(x) === n)) return L;
+  return null;}
+function linkAdd(id, others){                                   // write path
+  others = others.map(s => String(s).trim()).filter(Boolean);
+  const Ls = cfg.usage_links = cfg.usage_links || [];
+  let L = linkOf(id), n = 0;
+  if(!L){ L = [id]; Ls.push(L); }
+  const has = x => L.some(y => _chordNorm(y) === _chordNorm(x));
+  for(const o of others){
+    if(has(o)) continue;
+    const other = linkOf(o);
+    if(other && other !== L){                  // already linked elsewhere: one link
+      for(const x of other) if(!has(x)) L.push(x);
+      Ls.splice(Ls.indexOf(other), 1);}
+    else L.push(o);
+    n++;}
+  if(L.length < 2) Ls.splice(Ls.indexOf(L), 1);
+  if(!Ls.length) delete cfg.usage_links;
+  if(n) profileTouched();
+  return n;}
+function linkRemove(id){                                        // write path
+  const L = linkOf(id); if(!L) return;
+  L.splice(L.findIndex(x => _chordNorm(x) === _chordNorm(id)), 1);
+  if(L.length < 2) cfg.usage_links.splice(cfg.usage_links.indexOf(L), 1);
+  if(!cfg.usage_links.length) delete cfg.usage_links;
+  profileTouched();}
+// Uses of a shortcut and everything linked to it, from _usageByNorm().
+function linkCounts(id, counts){
+  const L = linkOf(id) || [id]; let count = 0, per = 0;
+  for(const x of L){ const c = counts.get(_chordNorm(x)); if(c){ count += c.count || 0; per += c.per_week || 0; }}
+  return {count, per_week: Math.round(per * 100) / 100, ids: L};}
+// One shortcut's weekly rate for Training: the Pi's (weeks its app was in
+// use; per app when `app` is given and known) else the plain average.
+function trainRate1(x, counts, app){
+  const t = typeof usageData !== 'undefined' && usageData && usageData.training && usageData.training[x];
+  if(t){ const a = app && t.apps && t.apps[app]; return a ? a.rate : t.rate; }
+  const c = counts.get(_chordNorm(x)); return c ? c.per_week : 0;}
+function linkRate(id, counts, app){
+  return Math.round((linkOf(id) || [id]).reduce((a, x) => a + (trainRate1(x, counts, app) || 0), 0) * 100) / 100;}
+function linkAsk(anchor, id, after){
+  if(!cfg){ toast('read the device first — there is no profile to save it in', true); return; }
+  const L = linkOf(id) || [id];
+  const opts = new Set(Object.keys((usageData && usageData.shortcuts) || {}));
+  for(const c of (refData('corpus') || [])) for(const k of Object.keys(c.shortcuts || {})) opts.add(k);
+  const inL = s => L.some(x => _chordNorm(x) === _chordNorm(s));
+  pickText(anchor, {title: `Count with ${L.join(' | ')} — the shortcut(s) to link (several: separate with |)`,
+    options: [...opts].filter(s => !inL(s)), sep: '|', placeholder: 'e.g. Shift+Alt+Down'}, v => {
+    if(linkAdd(id, v.split('|'))){ toast('linked: ' + linkOf(id).join(' | ') + ' — ⬆ Save to device to keep it'); after(); }});}
+
+/* 30.31: groups in sections. "mouse.mirror_keyboard" is in "mouse",
+   "RStudio · Editing" in "RStudio"; a section of one group is not a
+   section. groupPalette gives each section its colour, biggest first. */
+function groupParent(g){
+  g = g || ''; const i = g.indexOf(' · ');
+  if(i > 0) return g.slice(0, i);
+  const m = /^([A-Za-z0-9_-]+)\.(?=\S)/.exec(g); return m ? m[1] : '';}
+function groupChild(g){ const p = groupParent(g); return p ? g.slice(p.length).replace(/^( · |\.)/, '') : g; }
+function groupPalette(stats){
+  const fam = new Map();
+  for(const s of stats){ const p = groupParent(s.g); if(!p) continue;
+    const f = fam.get(p) || fam.set(p, {n: 0, v: 0}).get(p); f.n++; f.v += s.v || 0; }
+  const ps = [...fam].filter(([, f]) => f.n > 1).sort((a, b) => b[1].v - a[1].v).map(([p]) => p);
+  // from the second colour: the first is the blue every chip that is on has
+  return new Map(ps.map((p, i) => [p, PK_PALETTE[(i + 1) % PK_PALETTE.length]]));}
+
+/* 30.31: uses by group as horizontal bars: name, uses, the bar, and the
+   average per week at its end. Over the rows the shortcuts table holds. */
+function usageHitsOpen(rows){
+  let ov = $('uhits');
+  if(!ov){ ov = document.createElement('div'); ov.id = 'uhits';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', e => { if(e.target === ov) ov.style.display = 'none'; });
+    document.addEventListener('keydown', e => { if(e.key === 'Escape' && ov.style.display !== 'none') ov.style.display = 'none'; });}
+  const st = usageGroupStats(rows), pal = groupPalette(st);
+  const gs = st.filter(s => s.total > 0).sort((a, b) => b.total - a.total);
+  const mx = gs.length ? gs[0].total : 1;
+  ov.style.display = 'flex';
+  ov.innerHTML = `<div class="panel" style="background:var(--bg);width:min(980px,96vw);max-height:90vh;overflow:auto;padding:.6rem .8rem">
+    <div class="bar" style="margin:0 0 .4rem;align-items:center"><b>Uses by group</b>
+      <span class="muted" style="font-size:.78rem">· ${gs.length} group${gs.length === 1 ? '' : 's'} · over ${usageData ? usageData.weeks : '?'} week(s) · coloured by section</span>
+      <span style="flex:1"></span><button data-uh="close" title="Close (Esc)">✕</button></div>
+    ${gs.map(s => { const c = pal.get(groupParent(s.g)) || 'var(--mut)', p = s.total / mx;
+      return `<div style="display:flex;align-items:center;gap:.4rem;margin:.12rem 0;font-size:.76rem">
+        <span style="flex:0 0 15rem;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(s.g || '(no group)')}">${s.g ? esc(s.g) : '<i>(no group)</i>'}</span>
+        <span style="flex:0 0 4.2rem;text-align:right"><b>${s.total.toLocaleString()}</b></span>
+        <span style="flex:1;display:flex;align-items:center;gap:.35rem;min-width:0">
+          <span style="flex:0 0 calc((100% - 6rem) * ${p.toFixed(4)});min-width:2px;height:14px;background:${c};opacity:.75;border-radius:2px"
+            title="${esc(s.g || '(no group)')}: ${s.total} uses, ${s.week.toFixed(1)} a week, ${s.active} of ${s.keys} keys used"></span>
+          <span class="muted" style="white-space:nowrap">${fmtK(s.week)}/wk</span></span></div>`;}).join('')
+      || '<p class="muted">Nothing used yet.</p>'}</div>`;
+  ov.querySelector('[data-uh="close"]').onclick = () => { ov.style.display = 'none'; };}
 
 /* 29.13 (2026-10-07): his own config is read first for "Does what", never
    stored, so a remapped key re-describes itself. */
@@ -7675,7 +7848,9 @@ function usageRows(kind){
     // what it is (the set's text), never as a citation.
     setnote: kind === 'expansions' ? expSetNote(id) : '',
     // 29.13: what his config says this does, and who runs a macro
-    cfgdoes: kind === 'shortcuts' ? usageCfgDoes(id) : '',
+    // 30.31: a macro row says what the macro is called now, else the name
+    // recorded with it ("Macro 44 · Click ☑" -> "Click ☑")
+    cfgdoes: kind !== 'shortcuts' ? '' : /^Macro \d+/.test(id) ? usageMacroName(id) : usageCfgDoes(id),
     ins: /^Macro (\d+)/.test(id) ? usageMacroInputs(+/^Macro (\d+)/.exec(id)[1]) : [],
   }));
   for(const r of rows) r.group = usageGroupOf(r.id, kind, r.desc);   // 28.5
@@ -7892,30 +8067,56 @@ function renderUsage(){
     const rows = pool.filter(r => rowGroups(r).some(g => !usageGroupHide.has(g || '')));   // 30.16
     // 29.21: the chips (shortcuts table only). Clicking between them opens
     // the time-saved picture (usageVizOpen).
+    /* 30.31: groups in sections -- a section's pill in its colour, then its
+       groups in that colour. Click a section to show or hide all
+       of it; Option/Alt+click a group or section to show only it, and
+       again to go back. */
+    const gst = kind !== 'shortcuts' ? [] : usageGroupStats(pool), pal = groupPalette(gst);
+    const blocks = [];
+    for(const s of gst){ const p = pal.has(groupParent(s.g)) ? groupParent(s.g) : '';
+      const b = p && blocks.find(x => x.p === p);
+      if(b){ b.kids.push(s); b.v += s.v; } else blocks.push({p, kids: [s], v: s.v});}
+    blocks.sort((a, b) => b.v - a.v);
+    const gchip = (s, c) => `<button class="ftog${usageGroupHide.has(s.g) ? '' : ' on'}" data-ugchipg="${esc(s.g)}"
+        title="${esc(s.g || '(no group)')}: ${fmtK(s.week)}/week, ${fmtK(s.total)} all time, ${s.active} of ${s.keys} keys used${usageGAdj ? ' -- shown per used key' : ''}. Click to show or hide; Option/Alt+click to show only this group (again: back)."
+        ${c ? `style="border-color:${c}${usageGroupHide.has(s.g) ? '' : `;background:${c};color:#fff`}"` : ''}>${esc(c ? groupChild(s.g) : (s.g || '(no group)'))} <b>${fmtK(s.v)}</b></button>`;
     const chips = kind !== 'shortcuts' ? '' : `<span class="ugchips" title="Click between the buttons for a picture of the time each group saves"
         style="display:inline-flex;flex-wrap:wrap;gap:.2rem;align-items:center;margin-left:.4rem;padding:.1rem .3rem;border-radius:8px;cursor:zoom-in">
       <button class="ftog${usageNoSingle ? ' on' : ''}" data-ugchip="nosingle"
         title="Hide rows that send one key with no modifier, like Right (L1 L)">Don't show single key swaps</button>
       <span class="muted" style="font-size:.7rem;margin-left:.4rem">groups:</span>
-      ${usageGroupStats(pool).map(s => `<button class="ftog${usageGroupHide.has(s.g) ? '' : ' on'}" data-ugchipg="${esc(s.g)}"
-        title="${esc(s.g || '(no group)')}: ${fmtK(s.week)}/week, ${fmtK(s.total)} all time, ${s.active} of ${s.keys} keys used${usageGAdj ? ' -- shown per used key' : ''}. Click to show or hide."
-        >${esc(s.g || '(no group)')} <b>${fmtK(s.v)}</b></button>`).join('')}
+      ${blocks.map(b => { if(!b.p) return gchip(b.kids[0], '');
+        const c = pal.get(b.p), on = b.kids.some(k => !usageGroupHide.has(k.g));
+        return `<span style="display:inline-flex;flex-wrap:wrap;gap:.15rem;align-items:center;margin-right:.25rem">
+          <button class="ftog${on ? ' on' : ''}" data-ugpar="${esc(b.p)}" style="border-color:${c};border-radius:4px;font-weight:700${on ? `;background:${c};color:#fff` : ''}"
+            title="${esc(b.p)}: ${b.kids.length} groups. Click to show or hide them all; Option/Alt+click to show only these (again: back).">${esc(b.p)} <b>${fmtK(b.v)}</b></button>
+          ${b.kids.map(k => gchip(k, c)).join('')}</span>`;}).join('')}
       <button class="ftog${usageGMetric === 'total' ? ' on' : ''}" data-ugchip="metric"
         title="The number on each group: uses per week, or all time">${usageGMetric === 'total' ? 'all time' : 'per week'}</button>
       <button class="ftog${usageGAdj ? ' on' : ''}" data-ugchip="adj"
-        title="Divide each group's number by how many of its keys you actually used">÷ keys used</button></span>`;
+        title="Divide each group's number by how many of its keys you actually used">÷ keys used</button>
+      <button class="ftog" data-ugchip="chart" title="A bar chart of the groups: uses, and the average per week">📊 chart</button></span>`;
     // Only expansions save typing, so only they get the column. A "Saved"
     // column reading 0 down every shortcut row would be a column that means
     // nothing, which is worse than a missing one.
     /* 30.22: a binding reached through a layer, "X (L2 E)", is another way
        of pressing X; when X is a row too, the two are one combined row with
        each way folded under it (usageTwinOpen). Shortcuts only. */
+    /* 30.31: and shortcuts he linked (linkOf) fold the same way, under the
+       first of them that has a row; a member's own layer ways go with it. */
     const twins = new Map(), twinOf = new Set();
     if(kind === 'shortcuts'){
-      const ids = new Set(rows.map(r => r.id));
-      for(const r of rows){ const m = /^(.+?) \((L\d[^)]*)\)$/.exec(r.id);
+      const ids = new Set(rows.map(r => r.id)), headOf = new Map();
+      const byN = new Map(rows.map(r => [_chordNorm(r.id), r.id]));
+      for(const L of ((cfg && cfg.usage_links) || [])){
+        const here = [...new Set(L.map(x => byN.get(_chordNorm(x))).filter(Boolean))];
+        for(const k of here.slice(1)) headOf.set(k, here[0]);}
+      const addKid = (h, r) => { (twins.get(h) || twins.set(h, []).get(h)).push(r); twinOf.add(r.id); };
+      for(const r of rows) if(headOf.has(r.id)) addKid(headOf.get(r.id), r);
+      for(const r of rows){ if(twinOf.has(r.id) || twins.has(r.id)) continue;
+        const m = /^(.+?) \((L\d[^)]*)\)$/.exec(r.id);
         if(m && ids.has(m[1]) && m[1] !== r.id){
-          (twins.get(m[1]) || twins.set(m[1], []).get(m[1])).push(r); twinOf.add(r.id); }}}
+          const h = headOf.get(m[1]) || m[1]; if(h !== r.id) addKid(h, r); }}}
     const one = (r, o) => `<tr${o.tw ? ' class="utwin" data-utwin="' + esc(o.tw) + '"' : ''}>
           <td class="udesc" data-uid="${esc(r.id)}">${usageDescHTML(r)}</td>
           <td>${r.per_week}</td>
@@ -7929,9 +8130,11 @@ function renderUsage(){
                     : 'recorded before 24.3, when this was not counted'
           }">${r.chars ? fmtChars(r.chars) : '—'}</td>` : ''}
           <td class="muted">${esc(r.os)}</td>
-          <td>${kind==='shortcuts'?devCellHTML(r.id):''}<a class="mlink"
+          <td style="white-space:nowrap">${kind==='shortcuts'?devCellHTML(r.id):''}<a class="mlink"
                  data-ugo="${kind}" data-uid="${esc(r.id)}"
-                 title="Go to where this is defined">✎</a></td>
+                 title="Go to where this is defined">✎</a>${kind === 'shortcuts' && !o.ind ? ` <a class="mlink" data-ulink="${esc(r.id)}"
+                 title="Link another shortcut: counted together as one row, “ways” shows each">🔗</a>` : ''}${o.unlink ? ` <a class="mlink" data-unlink="${esc(r.id)}"
+                 title="Stop counting this with the others">🔗✕</a>` : ''}</td>
         </tr>`;
     const saved = kind === 'expansions';
     const totalChars = saved ? rows.reduce((a, r) => a + r.chars, 0) : 0;
@@ -7963,8 +8166,11 @@ function renderUsage(){
           const open = usageTwinOpen.has(r.id);
           const comb = Object.assign({}, r, {count: sum('count'), per_week: Math.round(sum('per_week') * 100) / 100});
           return head + one(comb, {pre: `<a class="mlink" data-utwinfold="${esc(r.id)}" title="Show each way of pressing it">${open ? '▾' : '▸'}</a> `,
-              post: ` <span class="muted" style="font-size:.7rem">· ${all.length} ways</span>`, tip: 'combined: ' + all.map(x => x.id).join(' + ')})
-            + (open ? all.map(x => one(x, {ind: 1, tw: r.id, post: usageLeadHTML(x.id), pre: x === r ? '<span class="muted" style="font-size:.7rem">keyboard: </span>' : ''})).join('') : '');
+              post: ` <a class="mlink" data-utwinfold="${esc(r.id)}" style="font-size:.7rem" title="Show each way, with its own count">· ${all.length} ways</a>`, tip: 'combined: ' + all.map(x => x.id).join(' + ')})
+            + (open ? all.map(x => { const lk = linkOf(x.id), ln = lk && lk === linkOf(r.id);
+                return one(x, {ind: 1, tw: r.id, post: usageLeadHTML(x.id), unlink: ln,
+                  pre: x === r && kids.some(k => k.id.startsWith(r.id + ' (L')) ? '<span class="muted" style="font-size:.7rem">keyboard: </span>'
+                     : ln ? '<span class="muted" style="font-size:.7rem">🔗 </span>' : ''}); }).join('') : '');
         }).join('')}</table>`
         : '<p class="muted">Nothing recorded yet.</p>'}
     </details>`;
@@ -8022,6 +8228,9 @@ function renderUsage(){
       style="${many ? 'color:var(--hi);font-weight:600' : ''}"
       >⌨${many ? d.reduce((a, x) => Math.max(a, x.devs.length), 0) : ''}</a> `;
   };
+  // The shortcuts table's rows before the group filter (the chart's data).
+  const shortcutPool = () => usageRows('shortcuts')
+    .filter(r => !typingChar(r.id) && !(usageNoSingle && usageIsSingleSwap(r.id)));
   el.innerHTML = `
     <div class="bar">
       <input type="text" id="usagefilter" placeholder="filter…"
@@ -8058,6 +8267,22 @@ function renderUsage(){
     ev.preventDefault(); ev.stopPropagation();
     const b = ev.target.closest('button');
     if(!b){ usageVizOpen(); return; }
+    if(b.dataset.ugchip === 'chart'){ usageHitsOpen(shortcutPool()); return; }
+    // 30.31: sections, and Option/Alt+click to show only one
+    const names = [...box.querySelectorAll('[data-ugchipg]')].map(x => x.dataset.ugchipg);
+    const kidsOf = p => names.filter(g => groupParent(g) === p);
+    const keep = () => { try{ localStorage.setItem('hc.ugrphide', JSON.stringify([...usageGroupHide])); }catch(_){} };
+    if(ev.altKey && (b.dataset.ugchipg != null || b.dataset.ugpar != null)){
+      const key = b.dataset.ugpar != null ? 'p:' + b.dataset.ugpar : 'g:' + b.dataset.ugchipg;
+      if(_ugSolo && _ugSolo.key === key){ usageGroupHide = new Set(_ugSolo.prev); _ugSolo = null; }
+      else { const only = new Set(b.dataset.ugpar != null ? kidsOf(b.dataset.ugpar) : [b.dataset.ugchipg]);
+        _ugSolo = {key, prev: _ugSolo ? _ugSolo.prev : [...usageGroupHide]};
+        usageGroupHide = new Set([...usageGroupHide].filter(g => !names.includes(g)).concat(names.filter(g => !only.has(g))));}
+      keep(); renderUsage(); return;}
+    if(b.dataset.ugpar != null){
+      const ks = kidsOf(b.dataset.ugpar), anyOn = ks.some(g => !usageGroupHide.has(g));
+      for(const g of ks){ if(anyOn) usageGroupHide.add(g); else usageGroupHide.delete(g); }
+      keep(); renderUsage(); return;}
     if(b.dataset.ugchip === 'nosingle') usageNoSingle = !usageNoSingle;
     else if(b.dataset.ugchip === 'adj') usageGAdj = !usageGAdj;
     else if(b.dataset.ugchip === 'metric') usageGMetric = usageGMetric === 'total' ? 'week' : 'total';
@@ -8081,12 +8306,20 @@ function renderUsage(){
     ev.stopPropagation();
     if(!cfg){ toast('read the device first — there is no profile to save it in', true); return; }
     const id = a.dataset.uid, cur = ((cfg.usage_groups || {})[id]) || '';
-    const v = prompt(`Group(s) for ${id}\n(several: separate with commas; empty = use the automatic ones)`, cur);
-    if(v === null) return;
-    cfg.usage_groups = cfg.usage_groups || {};
-    if(v.trim()) cfg.usage_groups[id] = v.trim(); else delete cfg.usage_groups[id];
-    if(!Object.keys(cfg.usage_groups).length) delete cfg.usage_groups;
-    profileTouched(); renderUsage(); });
+    // 30.31: the groups there are, narrowing as you type
+    pickText(a, {title: `Group(s) for ${id} — several: separate with commas; empty = the automatic ones`,
+        value: cur, options: usageAllGroups(), sep: ',', placeholder: 'group'}, v => {
+      v = v.split(',').map(s => s.trim()).filter(Boolean).join(', ');
+      cfg.usage_groups = cfg.usage_groups || {};
+      if(v) cfg.usage_groups[id] = v; else delete cfg.usage_groups[id];
+      if(!Object.keys(cfg.usage_groups).length) delete cfg.usage_groups;
+      profileTouched(); renderUsage(); }); });
+  // 30.31: link shortcuts to count as one, and unlink
+  el.querySelectorAll('[data-ulink]').forEach(a => a.onclick = ev => {
+    ev.stopPropagation(); linkAsk(a, a.dataset.ulink, () => { usageTwinOpen.add(a.dataset.ulink); renderUsage(); }); });
+  el.querySelectorAll('[data-unlink]').forEach(a => a.onclick = ev => {
+    ev.stopPropagation(); linkRemove(a.dataset.unlink); renderUsage();
+    toast('unlinked ' + a.dataset.unlink + ' — ⬆ Save to device to keep it'); });
   // 28.5: the Excel-style header dropdown -- sort, and tick which groups show.
   el.querySelectorAll('.ugrpfilter').forEach(a => a.onclick = ev => {
     ev.stopPropagation(); ev.preventDefault();
@@ -8188,8 +8421,43 @@ function loadCorpus(){
   _corpusAsked = true;
   pfCmd('corpus');}
 function refData(k){
-  if(corpusData && corpusData[k] !== undefined) return corpusData[k];
-  return (typeof usageData !== 'undefined' && usageData) ? usageData[k] : undefined;}
+  const v = (corpusData && corpusData[k] !== undefined) ? corpusData[k]
+    : (typeof usageData !== 'undefined' && usageData) ? usageData[k] : undefined;
+  return k === 'corpus' && Array.isArray(v) ? corpusWithMine(v) : v;}
+/* 30.31: shortcuts he added to a set, cfg.kbd_set_adds = {file: {chord:
+   {d: does, after: chord}}}, merged into the set where it is read: each
+   right after the one it was duplicated from, else at the end. `mine`
+   lists them, so they show as his and never as part of the cited list.
+   Read only; memoised on the corpus and the additions. */
+let _corpMine = null;
+function corpusWithMine(list){
+  const adds = (typeof cfg !== 'undefined' && cfg && cfg.kbd_set_adds) || null;
+  if(!adds) return list;
+  const key = JSON.stringify(adds);
+  if(_corpMine && _corpMine.src === list && _corpMine.key === key) return _corpMine.out;
+  const out = list.map(c => {
+    const A = adds[c.file]; if(!A) return c;
+    const sc = {}, mine = [], placed = new Set();
+    const put = m => { if(placed.has(m)) return; placed.add(m); mine.push(m);
+      sc[m] = (A[m] && typeof A[m] === 'object') ? A[m].d || '' : String(A[m] || ''); };
+    for(const [k, d] of Object.entries(c.shortcuts || {})){
+      if(!placed.has(k)) sc[k] = d;
+      for(const m of Object.keys(A)) if(A[m] && A[m].after === k) put(m);}
+    for(const m of Object.keys(A)) put(m);
+    return Object.assign({}, c, {shortcuts: sc, mine});});
+  _corpMine = {src: list, key, out};
+  return out;}
+function setAddMine(file, chord, does, after){                  // write path
+  const A = cfg.kbd_set_adds = cfg.kbd_set_adds || {};
+  const F = A[file] = A[file] || {};
+  F[chord] = after ? {d: does, after} : {d: does};
+  profileTouched();}
+function setDelMine(file, chord){                               // write path
+  const A = cfg.kbd_set_adds; if(!A || !A[file]) return;
+  delete A[file][chord];
+  if(!Object.keys(A[file]).length) delete A[file];
+  if(!Object.keys(A).length) delete cfg.kbd_set_adds;
+  profileTouched();}
 function usageProgress(n, total){
   const el = $('usageprog'); if(!el) return;
   el.textContent = total ? `reading… ${Math.round(n/1024)} of ${Math.round(total/1024)} KB`
@@ -8364,18 +8632,30 @@ function renderTrack(){
         <input data-sgadd="${esc(c.file)}" list="setgrouplist" placeholder="+ group (Enter)" maxlength="40" style="width:9rem;font-size:.72rem"></div>
       <table style="width:100%;font-size:.8rem">
         <tr><th>Train</th><th title="I already know this one">Know</th><th title="I don't understand what this does">?</th>
-            <th>Shortcut</th><th>Group</th><th>Does what</th><th>/wk</th><th>Total</th></tr>
-        ${chords.map(([k, does]) => { const u = _cnt.get(_chordNorm(k)); const unc = isUnclear(k); return `<tr>
+            <th>Shortcut</th><th>Group</th><th>Does what</th><th>/wk</th><th>Total</th><th></th></tr>
+        ${chords.map(([k, does]) => { const L = linkOf(k), u = L ? linkCounts(k, _cnt) : _cnt.get(_chordNorm(k)); const unc = isUnclear(k);
+          const mine = (c.mine || []).includes(k);
+          const lt = L ? ` title="counted with ${esc(L.filter(x => _chordNorm(x) !== _chordNorm(k)).join(' | '))}"` : '';
+          return `<tr>
           <td><input type="checkbox" data-train="${esc(k)}" data-trainfile="${esc(c.file)}" ${isTrainedIn(k, c.file)?'checked':''}></td>
           <td><input type="checkbox" data-know="${esc(k)}" ${isKnown(k)?'checked':''}
                 title="I already know this one"></td>
           <td><label class="unclear" title="I don't understand what this does" style="cursor:pointer">
                 <input type="checkbox" data-unclear="${esc(k)}" ${unc?'checked':''} style="${unc?'display:none':''}">${unc?'<b style="color:var(--warn)">?</b>':''}</label></td>
-          <td style="font-family:ui-monospace,monospace">${esc(k)}</td>
+          <td style="font-family:ui-monospace,monospace">${esc(k)}${mine ? ' <span class="pill" style="font-size:.62rem" title="added by you — not part of the cited set">yours</span>' : ''}${L
+              ? `<div class="muted" style="font-size:.68rem;font-family:inherit">🔗 ${esc(L.filter(x => _chordNorm(x) !== _chordNorm(k)).join(' | '))}</div>` : ''}</td>
           <td class="muted" style="font-size:.72rem">${esc(setGroupsOf(c, k, does).join(', '))}</td>
           <td class="muted">${esc(does)}</td>
-          <td>${_haveU ? (u ? u.per_week : 0) : '—'}</td>
-          <td class="muted">${_haveU ? (u ? u.count : 0) : '—'}</td></tr>`; }).join('')}
+          <td${lt}>${_haveU ? (u ? u.per_week : 0) : '—'}${L ? ' 🔗' : ''}</td>
+          <td class="muted"${lt}>${_haveU ? (u ? u.count : 0) : '—'}</td>
+          <td style="white-space:nowrap;font-size:.74rem"><a class="mlink" data-sdup="${esc(k)}" data-sfile="${esc(c.file)}"
+                title="Duplicate: a new shortcut of your own, right after this one, to edit">⧉</a>
+              <a class="mlink" data-slink="${esc(k)}" title="Link another shortcut: counted together here, in Training and in Usage">🔗</a>${mine
+              ? ` <a class="mlink" data-sdel="${esc(k)}" data-sfile="${esc(c.file)}" title="Remove this shortcut you added">✕</a>` : ''}</td></tr>`; }).join('')}
+        <tr data-saddrow="${esc(c.file)}"><td colspan="3" class="muted" style="font-size:.72rem">＋ your own</td>
+          <td><input data-saddk placeholder="shortcut, e.g. Shift+Alt+Down" style="width:100%;font-size:.76rem"></td>
+          <td colspan="2"><input data-saddd placeholder="what it does" style="width:100%;font-size:.76rem"></td>
+          <td colspan="3"><button class="txmini" data-sadd="${esc(c.file)}">Add</button></td></tr>
       </table></details>`;}).join('')
     + `<datalist id="setgrouplist">${allGrps.map(g => `<option value="${esc(g)}">`).join('')}</datalist>`;
   el.querySelectorAll('[data-tos]').forEach(b => b.onclick = () => { _trackOS = b.dataset.tos;
@@ -8387,6 +8667,33 @@ function renderTrack(){
     toast('set added to “' + inp.value.trim() + '” — ⬆ Save to device to keep it'); });
   el.querySelectorAll('[data-sgrm]').forEach(a => a.onclick = e => { e.preventDefault();
     setGroupEdit(a.dataset.sgrm, a.dataset.sgfile, false); renderTrack(); });
+  // 30.31: his own shortcuts in a set (kbd_set_adds): duplicate one to fill
+  // the add row, add, remove; and link shortcuts to count as one.
+  const rowOf = f => el.querySelector(`[data-saddrow="${CSS.escape(f)}"]`);
+  el.querySelectorAll('[data-sdup]').forEach(a => a.onclick = e => { e.preventDefault();
+    const r = rowOf(a.dataset.sfile); if(!r) return;
+    const c = shown.find(x => x.file === a.dataset.sfile), k = a.dataset.sdup;
+    r.dataset.after = k;
+    r.querySelector('[data-saddk]').value = k;
+    r.querySelector('[data-saddd]').value = (c && c.shortcuts && c.shortcuts[k]) || '';
+    r.scrollIntoView({block: 'center'}); const i = r.querySelector('[data-saddk]'); i.focus(); i.select(); });
+  el.querySelectorAll('[data-sadd]').forEach(b => b.onclick = () => {
+    if(!cfg){ toast('read the device first — there is no profile to save it in', true); return; }
+    const r = b.closest('tr'), f = b.dataset.sadd;
+    const k = r.querySelector('[data-saddk]').value.trim(), d = r.querySelector('[data-saddd]').value.trim();
+    if(!k){ toast('type the shortcut first', true); return; }
+    const c = shown.find(x => x.file === f);
+    if(c && Object.keys(c.shortcuts || {}).some(x => _chordNorm(x) === _chordNorm(k))){
+      toast(k + ' is already in this set', true); return; }
+    setAddMine(f, k, d, r.dataset.after || ''); renderTrack(); renderTraining();
+    toast('added ' + k + ' — ⬆ Save to device to keep it'); });
+  el.querySelectorAll('[data-saddk],[data-saddd]').forEach(i => i.onkeydown = e => {
+    if(e.key === 'Enter'){ e.preventDefault(); const b = i.closest('tr').querySelector('[data-sadd]'); if(b) b.click(); }});
+  el.querySelectorAll('[data-sdel]').forEach(a => a.onclick = e => { e.preventDefault();
+    setDelMine(a.dataset.sfile, a.dataset.sdel); renderTrack(); renderTraining();
+    toast('removed ' + a.dataset.sdel + ' — ⬆ Save to device to keep it'); });
+  el.querySelectorAll('[data-slink]').forEach(a => a.onclick = e => { e.preventDefault();
+    linkAsk(a, a.dataset.slink, () => { renderTrack(); renderTraining(); }); });
 
   // The ticked box stays exactly where it was on screen, whatever the
   // re-render changed in height above it (the practice keyboard, Training).
@@ -8431,6 +8738,10 @@ function pkPiStage(pi){
   const tg=pi.target||PK_TARGET;
   return {s:pi.stage,r:pi.rate/tg,per:pi.rate,t:tg,active:pi.active,weeks:pi.weeks};}
 function pkStage(id,counts){
+  // 30.31: linked shortcuts are judged together, by the rule below
+  if(linkOf(id)){const t=+(((cfg&&cfg.kbd_rate)||{})[id])||PK_TARGET,per=linkRate(id,counts);
+    if(!per)return {s:'unused',r:0,per,t};
+    const r=per/t;return {s:r>=0.7?'learned':'learning',r,per,t};}
   // 29.23 (2026-10-08): the stage the Pi sent (training.py), counted only
   // over weeks the app was in use. Same rule as below.
   const pi=typeof usageData!=='undefined'&&usageData&&usageData.training&&usageData.training[id];
@@ -8683,10 +8994,23 @@ function pkChooseFocus(){focusPick();}
 // The floating window.
 let focusWin=null,focusUsed={};
 // 30.27: Copy to Pi1. The 📋 in the floating window copies the text sent
-// from the Mac (fid 9, read-only, at most 40 KB: about five seconds) to this
+// From a mac (fid 9, read-only, at most 40 KB: about five seconds) to this
 // computer's clipboard. ;;v;; types the same text 2,000 characters a part.
 const FROM_MAC_FID=9,FROM_MAC_PART=2000;
 let _fromMacWaiters=[],_ffMacMsg='';
+/* 30.32: the first two words of the first line 📋 would copy, beside it.
+   null = not read yet. Read when the window opens and when the pointer
+   comes to 📋 (at most every 15 s: a read is a USB transfer), and with
+   every copy. */
+let _ffMacPrev=null,_ffMacPrevAt=0;
+function fromMacPreview(t){
+  const l=String(t||'').split(/\r?\n/).find(x=>x.trim())||'';
+  const w=l.trim().split(/\s+/).slice(0,2).join(' ');
+  return w.length>28?w.slice(0,27)+'…':w;}
+function focusMacPeek(){
+  if(!device||Date.now()-_ffMacPrevAt<15000)return;
+  _ffMacPrevAt=Date.now();
+  fromMacFetch().then(()=>renderFocusFloat(),()=>{});}
 function fromMacFetch(){
   return new Promise((res,rej)=>{
     if(!device){rej(new Error('not connected'));return;}
@@ -8751,8 +9075,9 @@ async function focusFloat(){
     else if(b.dataset.ff==='pick'){window.focus();focusPick(i);}
     else if(b.dataset.ff==='add'){window.focus();focusPick('add');}
     else if(b.dataset.ff==='frommac')focusCopyFromMac();});
+  focusWin.document.addEventListener('mouseover',e=>{if(e.target.closest&&e.target.closest('[data-ff="frommac"]'))focusMacPeek();});
   focusDragBind(focusWin.document);
-  renderFocusFloat();renderFocusChip();}
+  renderFocusFloat();renderFocusChip();focusMacPeek();}
 function renderFocusFloat(flash){
   if(!focusWin||focusWin.closed)return;
   // 29.24.2 (2026-10-09): the window uses Canvas/CanvasText with
@@ -8776,7 +9101,8 @@ function renderFocusFloat(flash){
         <button data-ff="pick" data-i="${i}" title="choose another in the main window">change…</button>
         <button data-ff="rm" data-i="${i}" title="remove from focus">✕</button></span></div>`;}).join(''))
     +'<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap"><button data-ff="add" title="add a shortcut to focus on">＋ add</button>'
-    +'<button data-ff="frommac" title="Copy the text sent from the Mac (Copy to Pi1) to this computer\'s clipboard">📋 From Mac</button>'
+    +`<button data-ff="frommac" title="Copy the text sent  (Copy to Pi1) to this computer's clipboard${_ffMacPrev?' — starts: '+esc(_ffMacPrev):''}">📋${
+      _ffMacPrev===null?'':` <span style="font-size:.72rem;opacity:.85">${_ffMacPrev?esc(_ffMacPrev):'(nothing sent)'}</span>`}</button>`
     +`<span style="font-size:.72rem;opacity:.8">${esc(_ffMacMsg)}</span></div>`;
   if(flash)setTimeout(()=>renderFocusFloat(false),700);}
 // "Used": the engine sent a report carrying a focus chord.
@@ -8944,7 +9270,9 @@ function renderTraining(){
   const haveU = !!usageData;
   const rows = haveU ? usageRows('shortcuts') : [];
   const top = rows.slice().sort((a,b)=>b.per_week-a.per_week).slice(0,10);
-  const rare = rows.filter(r => r.per_week < 1)
+  // 30.31: a shortcut used through one linked with it is not barely used
+  const lc0 = (cfg && cfg.usage_links) ? _usageByNorm() : null;
+  const rare = rows.filter(r => r.per_week < 1 && !(lc0 && linkOf(r.id) && linkCounts(r.id, lc0).per_week >= 1))
     .sort((a,b)=>a.per_week-b.per_week).slice(0,20);
   const chosen = (cfg && cfg.kbd_train) || [];
   const trows = trainRows();                                     // 30.21
@@ -8993,12 +9321,16 @@ function renderTraining(){
           const pi0 = haveU && usageData.training && usageData.training[id];
           const pi = pi0 && pi0.apps && row.src && pi0.apps[appName(row.src)]
             ? Object.assign({}, pi0, pi0.apps[appName(row.src)], {app: appName(row.src)}) : pi0;
-          const per = pi ? pi.rate : c ? c.per_week : 0, tot = c ? c.count : 0;
+          // 30.31: with linked shortcuts, all of them together
+          const L = linkOf(id), others = L ? L.filter(x => _chordNorm(x) !== _chordNorm(id)) : [];
+          const per = L ? linkRate(id, counts, pi && pi.app) : pi ? pi.rate : c ? c.per_week : 0;
+          const tot = L ? linkCounts(id, counts).count : c ? c.count : 0;
           return `<tr draggable="true" data-trow="${esc(row.id)}" style="cursor:grab">
             <td style="white-space:nowrap"><span class="muted" title="drag to reorder">⠿</span>
               <input type="number" min="1" max="${trows.length}" value="${i+1}"
                 data-tprio="${esc(row.id)}" style="width:3.2rem"></td>
-            <td style="font-family:ui-monospace,monospace">${esc(id)}</td>
+            <td style="font-family:ui-monospace,monospace">${esc(id)}${others.length ? `<div class="muted" style="font-size:.68rem;font-family:inherit"
+                title="counted together">🔗 ${others.map(x => `${esc(x)} <a class="mlink" data-tunlink="${esc(x)}" title="Stop counting ${esc(x)} with ${esc(id)}">✕</a>`).join(' | ')}</div>` : ''}</td>
             <td class="muted" style="font-size:.72rem">${esc(row.grp || '')}</td>
             <td class="muted">${d ? esc(d.text) + (srcs.length > 1
                    ? ` <select data-tsrc="${esc(id)}" data-tsrcfrom="${esc(row.src)}" style="font-size:.72rem;width:auto" title="Which set you chose it from -- its description follows">${srcs.map(s =>
@@ -9010,7 +9342,9 @@ function renderTraining(){
                 value="${((cfg.kbd_rate||{})[id])||''}" placeholder="${PK_TARGET}"
                 title="Its natural rate: how often a week you would use it once learned (default ${PK_TARGET}). Colours on the practice keyboard measure against this."></td>
             <td class="muted">${haveU ? tot : '—'}</td>
-            <td style="white-space:nowrap"><a class="mlink" data-tknow="${esc(id)}"
+            <td style="white-space:nowrap"><a class="mlink" data-tlink="${esc(id)}"
+                   title="Link another shortcut: counted together (Copy line up | down)">🔗</a>
+                <a class="mlink" data-tknow="${esc(id)}"
                    title="I already know this one — stop practising it">✓ know it</a>
                 <a class="mlink" data-untrain="${esc(id)}" data-untrainfile="${esc(row.src)}" title="stop practising this${row.src && trainSrcs(id).length > 1 ? ' in ' + esc(appName(row.src)) : ''}">✕</a></td></tr>`;}).join('')}
       </table>
@@ -9054,6 +9388,11 @@ function renderTraining(){
       toast('described from ' + s.options[s.selectedIndex].text + ' — ⬆ Save to device to keep it');});
     if($('tgfilter')) $('tgfilter').onchange = e => { _trainGrpF = e.target.value; renderTraining(); };
     if($('tgsort')) $('tgsort').onclick = () => { _trainSort = _trainSort === 'group' ? '' : 'group'; renderTraining(); };
+    el.querySelectorAll('[data-tlink]').forEach(a => a.onclick = e => { e.stopPropagation();   // 30.31
+      linkAsk(a, a.dataset.tlink, () => { renderTraining(); renderTrack(); }); });
+    el.querySelectorAll('[data-tunlink]').forEach(a => a.onclick = e => { e.stopPropagation();
+      linkRemove(a.dataset.tunlink); renderTraining(); renderTrack();
+      toast('unlinked ' + a.dataset.tunlink + ' — ⬆ Save to device to keep it'); });
     el.querySelectorAll('[data-tknow]').forEach(a => a.onclick = () => {
       setKnown(a.dataset.tknow, true); renderTraining(); renderTrack();
       toast('marked as known: ' + a.dataset.tknow);});
@@ -9305,7 +9644,8 @@ function inputPartsUI(host,r,close){
   draw();}
 /* Convert a row to a different input kind, carrying its action and note. */
 function asgRetype(r,to){
-  const act=r.out,note=r.isNew?'':getNote(rowNoteKey(r));
+  // 30.32: a copy (copyOf) keeps the original's note
+  const act=r.out,note=r.copyOf?getNote(rowNoteKey(r.copyOf)):r.isNew?'':getNote(rowNoteKey(r));
   const layers=r.layers&&r.layers.size?[...r.layers]:[layer];
   // 22.7: a brand-new row has no old shape to remove.
   if(!r.isNew)asgDeleteRow(r);                       // remove the old shape
@@ -9316,6 +9656,7 @@ function asgRetype(r,to){
     mcTable(r.os||'')[k]=act||['suppress'];
     if(note)setNote(noteKey('mc',k),note);
     sel={type:'modchord',mods:to.mods,canon:to.canon,keys:[to.canon],mcKey:k,os:r.os||''};
+    newRow='mc:'+k;
   }else if(to.kind==='combo'){
     const id=comboIdFor(to.keys);
     cfg.combos=cfg.combos||{};
@@ -9323,15 +9664,20 @@ function asgRetype(r,to){
     if(r.os)cfg.combos[id].os=[r.os];
     if(note)setNote(noteKey('combo',id),note);
     sel={type:'combo',id};
+    newRow='combo:'+id;
   }else{
     const type=to.kind==='btn'?'btn':'key';
     if(act===undefined){                             // still being built
       window._asgPending=window._asgPending||[];
-      window._asgPending.push({type,id:to.id});
-    }else for(const L of layers)asgApply({type,id:to.id},L,act);
+      window._asgPending.push({type,id:to.id,grps:r.grps||[]});   // 30.32: groups wait for the Output
+    }else{for(const L of layers)asgApply({type,id:to.id},L,act);
+      newRow=`${type==='key'?'kbd:':'mouse:'}${layers[0]},${to.id}`;}
     if(note)setNote(noteKey(type==='key'?'kbd':'mouse',layers[0],to.id),note);
   }
-  render();toast('input changed — ⬆ Save to device');}
+  // 30.32: a row added in a group, or a copy, joins its group(s)
+  if(newRow)for(const g of (r.grps||[]))if(cfg.mapping_groups&&cfg.mapping_groups[g]){
+    const m=cfg.mapping_groups[g].members;if(!m.includes(newRow))m.push(newRow);}
+  render();toast((r.copyOf?'copied':r.isNew?'added':'input changed')+(r.grps&&r.grps.length?' in “'+r.grps.join('”, “')+'”':'')+' — ⬆ Save to device');}
 /* 20.2: per-rule enable/disable.  cfg.disabled holds rule ids; the engine
    simply doesn't load them, so a switched-off rule costs nothing at runtime
    and nothing is lost. */
@@ -9405,6 +9751,8 @@ function renderAssignTable(){
     h+=`<details class="asggrp" data-uikey="grp:${esc(g)}" open style="margin:.3rem 0;border:1px solid var(--line);border-radius:8px;padding:.3rem .5rem">
       <summary style="cursor:pointer;font-weight:600">${esc(g)}
         <span class="muted" style="font-weight:400;font-size:.78rem">· ${ris.length} mapping${ris.length>1?'s':''}</span>
+        ${(cfg.mapping_groups||{})[g]?`<button data-asgaddin="${esc(g)}" style="margin-left:.5rem;font-size:.72rem"
+          title="add a mapping in this group">＋ Add</button>`:''}
         <button data-asgexp="${esc(g)}" style="margin-left:.5rem;font-size:.72rem"
           title="save this group as an importable addition file">⬇ Export group</button>
         ${g.startsWith('📦 ')?`<span class="muted" style="font-weight:400;font-size:.72rem">
@@ -9450,7 +9798,7 @@ function renderAssignTable(){
           ${inGroups.map(n=>{
             const held=(cfg.mapping_groups[n].members||[]).find(m=>_ids.includes(m))||member;
             return `<a class="mlink" title="show/hide ${esc(n)} on the wireframes" onclick="groupEye('${esc(n)}')">${groupOn[n]===false?'🙈':'👁'}</a><span class="grouppill" title="remove from ${esc(n)}" onclick="groupRemove('${esc(n)}','${esc(held)}')">${esc(n)} ✕</span>`;}).join('')}</td>
-        <td><button data-asgdel="${ri}" title="remove this Input→Output">✕</button></td></tr>`;}
+        <td style="white-space:nowrap">${r.out!==undefined&&r.kind!=='special'?`<button data-asgcopy="${ri}" title="Copy: the same Output (and note and groups) on an input you pick next — then change one part of it">⧉</button> `:''}<button data-asgdel="${ri}" title="remove this Input→Output">✕</button></td></tr>`;}
     h+='</table></details>';}
   host.innerHTML=h;
   const R=ri=>rows[+ri];
@@ -9484,7 +9832,10 @@ function renderAssignTable(){
       const targets=r.layers.size?[...r.layers]:[layer];
       if(r.out!==undefined)for(const L of r.layers)asgApply({type:r.type,id:r.id},L,null);
       if(act!==null)for(const L of targets)asgApply({type:r.type,id:r.id},L,act);
-      if(r.pending&&r.__p)window._asgPending=(window._asgPending||[]).filter(x=>x!==r.__p);
+      if(r.pending&&r.__p){window._asgPending=(window._asgPending||[]).filter(x=>x!==r.__p);
+        const mem=`${r.type==='key'?'kbd:':'mouse:'}${targets[0]},${r.id}`;     // 30.32
+        if(act!==null)for(const g of (r.__p.grps||[]))if(cfg.mapping_groups&&cfg.mapping_groups[g]){
+          const m=cfg.mapping_groups[g].members;if(!m.includes(mem))m.push(mem);}}
       render();toast('output set — ⬆ Save to device');});});
   host.querySelectorAll('[data-asgchk]').forEach(cb=>cb.onchange=()=>{
     const r=R(cb.dataset.asgchk),L=+cb.dataset.l;
@@ -9540,6 +9891,16 @@ function renderAssignTable(){
       else if(!_asgGrpSel.has(m)){_asgGrpSel.clear();paint();}};
     c.onmouseenter=()=>{if(_grpDrag){_asgGrpSel.add(c.dataset.grpcell);paint();}};});
   document.addEventListener('mouseup',()=>{if(_grpDrag){_grpDrag=false;focusTop();}},{once:true});
+  // 30.32: Add in a group, and Copy a rule onto another input
+  host.querySelectorAll('[data-asgaddin]').forEach(b=>b.onclick=e=>{
+    e.preventDefault();e.stopPropagation();
+    openInputPicker(b,{type:'key',id:0,out:undefined,layers:new Set([layer]),
+                       pending:true,isNew:true,grps:[b.dataset.asgaddin]});});
+  host.querySelectorAll('[data-asgcopy]').forEach(b=>b.onclick=()=>{
+    const r=R(b.dataset.asgcopy);
+    const grps=asgGroupsOf(r).filter(g=>(cfg.mapping_groups||{})[g]);
+    openInputPicker(b,Object.assign({},r,{isNew:true,copyOf:r,fromAdd:undefined,pending:false,
+      layers:new Set(r.layers),keys:(r.keys||[]).slice(),grps}));});
   host.querySelectorAll('[data-asgexp]').forEach(b=>b.onclick=e=>{
     e.preventDefault();e.stopPropagation();exportAddition(b.dataset.asgexp,buckets[b.dataset.asgexp].map(i=>rows[i]));});
   const add=$('asgnewadd');
