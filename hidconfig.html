@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.32</title>
+<title>HID Config 30.34.7</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1967,6 +1967,25 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.34.7',items:[
+   {t:'Copy to Pi1 (Ctrl+Opt+Cmd+V) takes up to 1 MB, was 40 KB',k:'frommac'},
+   {t:'The 📋 in the floating window waits up to 3 minutes for a big text, not 20 seconds',k:'focuschip'},
+   {t:'Hovering 📋 no longer starts a big read just for the preview',k:'focuschip'}]},
+ {v:'30.34.6',items:[
+   {t:'Wireframe: Shift-click works from the first click — Shift-click LCtrl, LShift, then a button or key makes the rule',k:'devcards'},
+   {t:'A modifier your device Baselines (the Fintie’s LAlt → Ctrl) counts as what it sends, without the Windows Ctrl↔Win swap — and only those keys light up',k:'devcards'}]},
+ {v:'30.34.3',items:[
+   {t:'Tap on layer keys too (the E9 “1”), and Tap: nothing / click / Key… / macro',k:'editor'},
+   {t:'Tap time per key or button, in ms beside the Tap picker',k:'editor'},
+   {t:'A tap no longer fires when another key, button or layer was involved (right + E9 “2” fired Resize corner and a right click)',k:'editor'}]},
+ {v:'30.34.2',items:[
+   {t:'Search this page: every tab (Changes, Performance and Text transform too), tooltips, and a match in another tab switches to it',k:'uisearch'}]},
+ {v:'30.34',items:[
+   {t:'Chord rules: Then — a follow-on key within a time you set (Ctrl+Shift+4, then T: Win+Shift+T); the chord goes at once or waits, per rule',k:'editor'},
+   {t:'Floating window: what each key does even before Training is opened, and Learning next — the top 3 per app, folding, ＋ to focus',k:'focuschip'},
+   {t:'Focus picker: grouped by app with the other apps and what it does in each; sort by most used or by app; Show unselected shortcuts',k:'focuschip'},
+   {t:'Usage: layer rows like “. (L3 Z)” take the group of the key pressed (mirror keyboard and others)',k:'usagebody'},
+   {t:'Training: right-hand shortcuts show their mirror — Ctrl+Alt+Shift+M (Mirror: C)',k:'trainbody'}]},
  {v:'30.32',items:[
    {t:'Assignments: ＋ Add in each group — the new mapping joins that group',k:'asgtbl'},
    {t:'Assignments: ⧉ Copy a rule onto another input (same Output, note and groups), then change one part',k:'asgtbl'},
@@ -2943,7 +2962,7 @@ normalize();snapCfg();render();updateCurProf();initTz();updateOsBtn();featureApp
         $('svcwarn').style.display='none';}
       else if(fid===2){layouts=obj&&typeof obj==='object'?obj:{};render();}
       else if(fid===8){testRuns=(obj&&obj.runs)||[];testHistMeta=obj||{};renderTestHistory();}
-      else if(fid===FROM_MAC_FID){_ffMacPrev=fromMacPreview((obj||{}).text);const w=_fromMacWaiters;_fromMacWaiters=[];w.forEach(r=>r(obj||{}));}   // 30.27; 30.32 its preview
+      else if(fid===FROM_MAC_FID){_ffMacPrev=fromMacPreview((obj||{}).text);_ffMacBig=String((obj||{}).text||'').length>40000;const w=_fromMacWaiters;_fromMacWaiters=[];w.forEach(r=>r(obj||{}));}   // 30.27; 30.32 its preview
       else if(fid===3){
         lastEng=obj;adoptEffective(obj);adoptAdvertised(obj);updateConStat();
         try{tcWarnShow();}catch(e){}   // 30.28
@@ -3281,6 +3300,7 @@ function pfResult(text){
          if(typeof renderDisamb==='function') renderDisamb();
          if(typeof renderOptChars==='function') renderOptChars();   // 28.3
          if(sel) render();            // held-key labels read the corpus
+         renderFocusChip(); renderFocusFloat();                 // 30.34
          toast('shortcut sets loaded ('+(corpusData.corpus||[]).length+')'); }
     catch(e){ _corpusAsked=false; toast('shortcut sets unreadable: '+e.message,true); }
     return;}
@@ -3995,12 +4015,18 @@ function harvestSlot(slot,scope){
   if(scope!=='baseline'){
     if(slot.kind==='btn'){
       const th=_thLookup(slot.id,slot.dev);
-      if(th){b.layer=th[1];b.tapAct=th[0];b.fromBtn=slot.id;}
+      if(th){b.layer=th[1];b.tapAct=th[0];b.tapMs=th[2];b.hadTap=true;b.fromBtn=slot.id;}
       if(scope==='devcustom')_thFor(slot,scope)[slot.id]=null;  // vacate HERE
       else delete _thFor(slot,scope)[slot.id];
     }else{
       const v=_lkLookup(slot.canon,slot.dev);
-      if(v!=null)b.layer=v;
+      if(v!=null){b.layer=v;
+        // 30.34.3: its tap goes with it
+        const kt=_ktLookup(slot.canon,slot.dev);
+        if(kt){b.tapAct=kt[0];b.tapMs=kt[1];b.keyTap=true;}
+        const T=_ktFor(slot.dev,scope==='devcustom');
+        if(scope==='devcustom'&&(slot.canon in (cfg.key_taps||{})))T[slot.canon]=null;
+        else delete T[slot.canon];}
       // Vacate the same way a button does: a device-scoped swap writes null
       // so the shared entry does not show through again on this device,
       // while a shared swap deletes outright.
@@ -4057,9 +4083,16 @@ function writeSlot(slot,b,notes,scope){
       // 29.1.1: "click" means click THIS button. A tap of ['btn', 5] moved to
       // button 4 would click button 5 (Forward) -- what his swap produced.
       if(tap&&tap[0]==='btn'&&b.fromBtn!=null&&+tap[1]===+b.fromBtn)tap=['btn',slot.id];
-      if(!tap){const r=_xAct(b.map[0],'btn');tap=(r.v&&Array.isArray(r.v))?r.v:['btn',slot.id];}
-      _thFor(slot,scope)[slot.id]=[tap,b.layer];
-    }else _lkFor(slot.dev,scope==='devcustom')[slot.canon]=b.layer;}
+      // 30.34.3: a key's "taps to nothing" crosses as nothing
+      if(!tap&&!b.keyTap&&!b.hadTap){const r=_xAct(b.map[0],'btn');tap=(r.v&&Array.isArray(r.v))?r.v:['btn',slot.id];}
+      _thFor(slot,scope)[slot.id]=b.tapMs?[tap||null,b.layer,b.tapMs]:[tap||null,b.layer];
+    }else{
+      _lkFor(slot.dev,scope==='devcustom')[slot.canon]=b.layer;
+      // 30.34.3: a button's tap crosses to the key, unless it was a click
+      // (a key cannot click)
+      const t=b.tapAct&&b.tapAct[0]!=='btn'&&b.tapAct[0]!=='none'?b.tapAct:null;
+      if(t)_ktFor(slot.dev,scope==='devcustom')[slot.canon]=[t,b.tapMs||null];
+      else if(b.tapAct&&b.tapAct[0]==='btn')notes.push('tap: a click cannot move to a key');}}
   for(const g of b.groups){
     const grp=(cfg.mapping_groups||{})[g.name];
     if(!grp)continue;
@@ -4252,6 +4285,11 @@ function setIdent(dev,ref,n){
   if(!Object.keys(bl).length)delete cfg.baseline[dev];}
 function macroLabel(n){const nm=(cfg.macro_names||{})[n];return nm?nm:('M'+n);}
 function actShort(a){if(!a)return'';const k=a[0];
+// 30.34: a follow-on rule reads as the chord's own action, then each key
+if(k==='then'){const sp=a[1]||{};
+  return (a[2]!=null?asgActLabel(a[2]):'as usual')+Object.entries(sp.keys||{}).map(([u,v])=>
+    ', then '+(KEYS[+u]||'?')+' → '+(asgActLabel(v)||'?')).join('')
+    +' ('+(+sp.ms||THEN_MS_DEFAULT)+' ms'+(sp.first==='wait'?', waits':'')+')';}
 // 30.1: a tap rule reads as its count, then what it does
 if(k==='taps'){const sp=a[1]||{},mo=Object.assign({},sp.more||{});
   // 30.9: every count in order, the main one among them; an empty count
@@ -4343,6 +4381,17 @@ function _lkLookup(canon,dev){
     if(canon in t){const v=t[canon];return v==null?null:+v;}
   }
   return null;}
+// 30.34.3: a layer key's TAP, key_taps(_by_device) {usage: [action, ms]},
+// the engine's key_tap_for(): device first, present-but-null shadows.
+function _ktLookup(canon,dev){
+  const d=dev&&cfg.key_taps_by_device&&cfg.key_taps_by_device[dev];
+  if(d&&(canon in d))return d[canon]||null;
+  return (cfg.key_taps||{})[canon]||null;}
+function _ktFor(dev,devScoped){
+  if(devScoped){
+    const t=(cfg.key_taps_by_device=cfg.key_taps_by_device||{});
+    return t[dev]=t[dev]||{};}
+  return cfg.key_taps=cfg.key_taps||{};}
 // Where a key's layer role is written for the mapping scope (twin of
 // _thFor()). A device scope with no device is refused earlier.
 function _lkFor(dev,devScoped){
@@ -5168,7 +5217,8 @@ function renderLayoutKbd(d,w){
       +(editing&&editMulti.has(idx)?' multisel':'')
       +(comboSel.some(x=>x.dev===d.id&&x.u===u)?' combosel':'')
       +((sel&&sel.type==='combo'&&cfg.combos[sel.id]&&cfg.combos[sel.id].keys.includes(eff.canon))?' combosel':'')  // 19.1 #4: highlight selected combo's members
-      +((sel&&sel.type==='modchord'&&(sel.keys||[]).includes(eff.canon))?' combosel':'')                              // 19.2 BF1: same for modifier shortcuts
+      +((sel&&(sel.type==='modchord'||sel.type==='held')&&(sel.keys||[]).includes(eff.canon)
+         &&(!isModUsage(eff.canon)||_mcRaw.has(+eff.canon)===Object.prototype.hasOwnProperty.call((cfg.baseline||{})[d.id]||{},String(u))))?' combosel':'')                              // 19.2 BF1: same for modifier shortcuts
       +(seqSel.some(x=>x.dev===d.id&&x.u===u)?' seqsel':'');
     if(gcol)el.style.setProperty('--grpc',gcol);
     el.dataset.usage=u;el.dataset.canon=eff.canon;el.dataset.i=idx;el.dataset.dev=d.id;
@@ -5925,13 +5975,23 @@ function noteBadge(k){const n=getNote(k);
 const MOD_BIT={0xe0:0x01,0xe1:0x02,0xe2:0x04,0xe3:0x08,
                0xe4:0x01,0xe5:0x02,0xe6:0x04,0xe7:0x08};   // right folds onto left
 function isModUsage(u){return u>=0xe0&&u<=0xe7;}
+// 30.34.6: modifiers in the current Shift-click selection that came from a
+// key whose device Baselines it to that modifier. The engine sends those
+// as-is, without the OS's mod_remap (s6, the explicit-Baseline branch) --
+// his Fintie's LAlt is Baselined to LCtrl and sends Ctrl on Windows, while
+// its printed LCtrl, with no Baseline entry, is swapped to Win.
+const _mcRaw=new Set();
+function mcRawNote(dev,u,canon){
+  if(u==null||!isModUsage(canon))return;
+  const bl=((cfg&&cfg.baseline)||{})[dev||'']||{};
+  if(Object.prototype.hasOwnProperty.call(bl,String(u))&&bl[u]!=null)_mcRaw.add(+canon);
+  else _mcRaw.delete(+canon);}
 function splitMods(keys){
   let mods=0;const plain=[];
   // 22.0: converted to the engine's bit space, what a stored chord is
-  // compared against. Limit: a modifier Baselined to another modifier
-  // bypasses mod_remap in the engine; no config does that.
+  // compared against; a Baselined modifier (_mcRaw) is not remapped.
   for(const u of keys){
-    if(isModUsage(u))mods|=modBitToEngine(MOD_BIT[u]);
+    if(isModUsage(u))mods|=_mcRaw.has(+u)?MOD_BIT[u]:modBitToEngine(MOD_BIT[u]);
     else plain.push(u);}
   return{mods,plain};}
 function mcKey(mods,canon,L){return `${L===undefined?-1:L},${mods},${canon}`;}
@@ -6004,7 +6064,7 @@ function renderPackChord(ed,pr,cur){
     ${tsp?`<p class="muted" style="font-size:.76rem">Presses ${tsp.gap_ms||350} ms apart or less count as one run of taps.</p>`:''}
     <div class="bar"><button id="pcgo">Show it in Assignments</button></div>
     <p class="muted" style="font-size:.76rem">To change it, switch that line off in the pack (Assignments),
-      then set your own rule here.</p>`;
+      then set your own rule here — with a follow-on key (<b>Then</b>), if you want one.</p>`;
   $('pcgo').onclick=()=>gotoAdditionGroup(pr.pack);}
 /* 27.3 (2026-09-22): Shift-click dispatch: modifier + key = mod-chord; key +
    key = combo; layer key + non-layer = the target on that layer (writes
@@ -6077,11 +6137,33 @@ function addComboSel(dev,u,canonIn){
     if(cur){const t=mcTable(cur.os);delete t[cur.key];}      // re-key below
   }else{
     // ---- start a NEW selection, seeding from the selected single key -------
-    if(sel&&sel.type==='key'){const sd=sel.dev||'',sc=baselineOf(sd,sel.id);keys.push(sc);md[sc]=sd;}
-    else if(sel&&sel.type==='btn'){keys.push(BTN_MC+sel.id);md[BTN_MC+sel.id]=sel.dev||'';}
-    else if(sel&&sel.type==='held'&&isBtnMc(canon))keys.push(...sel.keys.filter(k=>!keys.includes(k)));
+    // 30.34.6: a held-modifier selection is extended by any key, and a
+    // modifier already in it is taken out again.
+    if(sel&&sel.type==='held'){
+      keys.push(...sel.keys);
+      if(keys.includes(canon)&&isModUsage(canon)){
+        keys.splice(keys.indexOf(canon),1);
+        sel=keys.length?{type:'held',keys,dev:sel.dev||dev||''}:null;
+        render();return;}}
+    else{
+      _mcRaw.clear();
+      if(sel&&sel.type==='key'){const sd=sel.dev||'',sc=baselineOf(sd,sel.id);keys.push(sc);md[sc]=sd;mcRawNote(sd,sel.id,sc);}
+      else if(sel&&sel.type==='btn'){keys.push(BTN_MC+sel.id);md[BTN_MC+sel.id]=sel.dev||'';}}
+    mcRawNote(dev,u,canon);
     if(!keys.includes(canon)){keys.push(canon);md[canon]=dev;}
-    if(keys.length<2){toast('click a key first, then Shift-click another to combine them',true);return;}
+    if(keys.length<2){
+      // 30.34.6: a Shift-click with nothing to join STARTS the selection
+      // (it used to refuse, so Shift-clicking LCtrl, LShift, a button in a
+      // row never worked without a plain click first).
+      if(isModUsage(canon)){
+        sel={type:'held',keys:[canon],dev:dev||''};render();
+        toast('showing what '+modsName(splitMods([canon]).mods)
+          +' reaches — Shift-click more keys or a button to make a rule');
+        return;}
+      sel=isBtnMc(canon)?{type:'btn',id:canon-BTN_MC,phys:null,label:'',dev:dev||''}
+                        :{type:'key',id:u,dev:dev||''};
+      render();toast('now Shift-click a modifier (or another key) to combine');
+      return;}
     // If these keys already have a rule, SELECT it instead of making a duplicate
     const sp0=splitMods(keys);
     if(sp0.mods&&sp0.plain.length===1){
@@ -7463,6 +7545,25 @@ function usageExplode(rows){
   return rows.flatMap(r => { const gs = rowGroups(r);
     return gs.length < 2 ? [r] : gs.map(g => Object.assign({}, r, {group: Object.assign({}, r.group, {g, gs: [g]})})); });}
 function _grp(gs, from){ gs = [...new Set(gs.filter(Boolean))]; return {g: gs.join(', '), gs, from}; }
+/* 30.34: a Usage row reached on a layer -> {layer, key: the key PRESSED}.
+   The engine names them "<what it did> (L<n> <key pressed>)", or "<key>
+   (L<n>)" when the key is not remapped there (s2.layer_usage_label, 29.8);
+   older rows are "layer<n>+<key>". A mapping group's kbd:<n>,<usage> member
+   is that key on that layer, so ". (L3 Z)" is in the mirror keyboard's
+   group by its Z. A kbd:*,<usage> wildcard (every layer) claims only a key
+   REMAPPED on that layer: "Ctrl+Z (L7)" is Ctrl+Z, whatever groups hold Z.
+   Three names the engine prints that NAME2KEY lacks are read here only. */
+const USAGE_KEY_EXTRA = {capslock: 0x39, printscreen: 0x46, scrolllock: 0x47};
+function usageLayerKey(id){
+  let m = /^layer(\d+)\+(.+)$/.exec(id), layer, k, remapped = true;
+  if(m){ layer = +m[1]; k = m[2]; }
+  else { m = /^(.*) \(L(\d+)(?: (.+))?\)$/.exec(id); if(!m) return null;
+         layer = +m[2]; k = m[3] || m[1]; remapped = !!m[3]; }
+  let key = parseCorpusChord(k);
+  if(!key){ const ps = k.split('+'), u = USAGE_KEY_EXTRA[ps.pop().trim().toLowerCase()];
+    const mods = ps.length ? parseCorpusChord(ps.join('+') + '+A') : {mods: 0};
+    if(u !== undefined && mods) key = {mods: mods.mods, canon: u}; }
+  return key ? {layer, key, remapped} : null;}
 function usageGroupOf(id, kind, desc){
   const mine = ((cfg && cfg.usage_groups) || {})[id];
   if(mine) return _grp(String(mine).split(',').map(s => s.trim()), 'you');
@@ -7471,16 +7572,16 @@ function usageGroupOf(id, kind, desc){
     // 29.13: EVERY mapping group the rule is in (Josh, 16:54: "Allow
     // multiple Groups"; 17:02: "for "Group" you can use whatever groups the
     // mapping is included in"), and layer rows' kbd: members too.
-    const lm = /^layer(\d+)\+(.+)$/.exec(id);
-    const pcl = lm ? parseCorpusChord(lm[2]) : pc;
+    const L = usageLayerKey(id);
+    const pcl = L ? L.key : pc;
     if(pcl){
       const names = [];
       for(const [name, g] of Object.entries((cfg && cfg.mapping_groups) || {}))
         for(const m of (g.members || [])){
           const mm = /^mc:(-?\d+),(\d+),(\d+)$/.exec(m);
           const km = /^kbd:(\*|\d+),(\d+)$/.exec(m);
-          if((!lm && mm && +mm[2] === pcl.mods && +mm[3] === pcl.canon)
-             || (lm && km && +km[2] === pcl.canon && (km[1] === '*' || +km[1] === +lm[1]))){
+          if((!L && mm && +mm[2] === pcl.mods && +mm[3] === pcl.canon)
+             || (L && km && +km[2] === pcl.canon && (km[1] === '*' ? L.remapped : +km[1] === L.layer))){
             if(!names.includes(name)) names.push(name);}}
       if(names.length) return _grp(names, 'mapping group');}
     // 30.16: every shortcut set that lists the chord, not only the first
@@ -8889,11 +8990,17 @@ function pkFocusOne(counts){
   if(cfg&&cfg.kbd_focus)return cfg.kbd_focus;
   counts=counts||_usageByNorm();
   return chosen.find(id=>pkStage(id,counts).s!=='learned')||chosen[0]||null;}
-function focusInfo(id){
-  const d=chosenDesc(id),st=pkStage(id,_usageByNorm());
+function focusInfo(id,counts){
+  const d=chosenDesc(id),st=pkStage(id,counts||_usageByNorm());
   const sec=d&&/^([^—]{1,40})\s—\s/.exec(d.text);
+  // 30.34: no set has it -- the Pi's usage description, if any
+  const ud=!d&&typeof usageData!=='undefined'&&usageData&&(usageData.describe||{})[id];
   return {id,app:(d&&d.app)||'',sec:sec?sec[1]:'',st,
-    text:d?d.text.replace(/^[^—]{1,40}—\s*/,''):'',trained:((cfg&&cfg.kbd_train)||[]).includes(id)};}
+    text:d?d.text.replace(/^[^—]{1,40}—\s*/,''):ud?String(ud):'',trained:((cfg&&cfg.kbd_train)||[]).includes(id)};}
+/* 30.34: what a shortcut does needs the shortcut sets, which load on their
+   own read. The chip and the floating window ask for them (once), and the
+   CORPUS handler redraws both when they land. */
+function focusNeedsCorpus(){if(!refData('corpus')&&device&&!_corpusAsked)loadCorpus();}
 // where: 'add' appends; a number replaces that card; none replaces the first
 function focusSet(id,where,file){
   if(!cfg){toast('read the device first',true);return;}
@@ -8926,6 +9033,7 @@ function renderFocusChip(){
   // 11:27:54: "Have the current shortcut dissapear from the main HID Config
   // UI if it is popped out into its own window."
   if(!id||(focusWin&&!focusWin.closed)){el.style.display='none';return;}
+  focusNeedsCorpus();
   const f=focusInfo(id);
   el.style.display='';
   el.innerHTML=`<span title="${esc(f.text)}${f.app?' · '+esc(f.app):''} — ${f.st.per}/wk of ${f.st.t}, ${esc(f.st.s)}">🎯 <b style="font-family:ui-monospace,monospace">${esc(id)}</b>
@@ -8949,72 +9057,129 @@ function focusPick(where){
   if(!dlg){
     dlg=document.createElement('div');dlg.id='focusdlg';
     dlg.style.cssText='position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.3);display:flex;align-items:flex-start;justify-content:center;padding-top:8vh';
-    dlg.innerHTML=`<div class="panel" style="background:var(--bg);width:min(34rem,94vw);max-height:80vh;display:flex;flex-direction:column;padding:.6rem .7rem">
-      <div class="bar" style="margin:0 0 .4rem"><b>Focus on…</b>
-        <input type="search" id="focusq" placeholder="search any shortcut or what it does" style="flex:1" autocomplete="off">
+    dlg.innerHTML=`<div class="panel" style="background:var(--bg);width:min(52rem,96vw);max-height:84vh;display:flex;flex-direction:column;padding:.6rem .7rem">
+      <div class="bar" style="margin:0 0 .3rem"><b>Focus on…</b>
+        <input type="search" id="focusq" placeholder="search any shortcut, app or what it does" style="flex:1" autocomplete="off">
         <button data-fd="close" title="Close (Esc)">✕</button></div>
+      <div class="bar" style="margin:0 0 .3rem;gap:.6rem;font-size:.78rem">
+        <span class="muted">Sort:</span>
+        <button class="txmini" data-fpsort="used" title="One row per shortcut, most used first">most used</button>
+        <button class="txmini" data-fpsort="app" title="Grouped by app; a shortcut in several apps is in each">by app</button>
+        <label style="margin-left:auto"><input type="checkbox" id="focusall"> Show unselected shortcuts</label></div>
       <div id="focuslist" style="overflow:auto;font-size:.8rem"></div></div>`;
     document.body.appendChild(dlg);
     dlg.addEventListener('click',e=>{
       if(e.target===dlg||e.target.closest('[data-fd="close"]')){dlg.style.display='none';return;}
+      const so=e.target.closest('[data-fpsort]');
+      if(so){_fpSort=so.dataset.fpsort;try{localStorage.setItem('hc.fpsort',_fpSort);}catch(_){}focusList();return;}
       const a=e.target.closest('[data-fpick]');
       // 30.21: adding stays open, so several can be added in one go
       if(a){if(_fpWhere!=='add')dlg.style.display='none';
         focusSet(a.dataset.fpick,_fpWhere,a.dataset.ffile);if(_fpWhere==='add')focusList();}});
     dlg.addEventListener('keydown',e=>{if(e.key==='Escape')dlg.style.display='none';
       if(e.key==='Enter'){const a=dlg.querySelector('[data-fpick]');if(a){dlg.style.display='none';focusSet(a.dataset.fpick,_fpWhere,a.dataset.ffile);}}});
-    dlg.querySelector('#focusq').addEventListener('input',e=>{_focusQ=e.target.value;focusList();});}
+    dlg.querySelector('#focusq').addEventListener('input',e=>{_focusQ=e.target.value;focusList();});
+    dlg.querySelector('#focusall').addEventListener('change',e=>{_fpAll=e.target.checked;focusList();});}
+  _fpAll=false;dlg.querySelector('#focusall').checked=false;     // 30.34: off on every open
   if(!refData('corpus')&&device&&!_corpusAsked)loadCorpus();
   dlg.style.display='flex';
   dlg.querySelector('b').textContent=where==='add'?'Add to focus — click several, Esc when done':'Focus on…';
   const q=dlg.querySelector('#focusq');q.value=_focusQ;focusList();
   setTimeout(()=>{q.focus();q.select();},0);}
+/* 30.34: the picker's list. Shortcuts of the active OS's sets, each with
+   A, the apps it applies to, and B, what it does in each. "By app" groups
+   them by app -- a shortcut in several apps is in each group, and A then
+   names the OTHER apps; "most used" is one row per shortcut, by his usage.
+   Only those chosen for training unless "Show unselected shortcuts" is
+   ticked. Picking a row passes its set, so a new one is trained there. */
+let _fpAll=false,_fpSort=(()=>{try{return localStorage.getItem('hc.fpsort')||'app';}catch(_){return 'app';}})();
+const FP_MAX=600;
+function focusRows(all){
+  const aos=/^mac/i.test(cfg&&cfg.active_os||'')?'mac':'win';
+  const onOS=c=>{const o=String(c.os||'').toLowerCase();return !o||o.startsWith(aos);};
+  const ix=corpusIndex(),chosen=(cfg&&cfg.kbd_train)||[];
+  const chosenN=new Map(chosen.map(id=>[_chordNorm(id),id]));
+  const rows=new Map();          // norm -> {id, apps:[{app,file,text,trained}]}
+  const add=(n,id,c,d)=>{let r=rows.get(n);if(!r)rows.set(n,r={id,apps:[]});
+    if(r.apps.some(x=>x.file===c.file))return;
+    const t=String(d||'');
+    r.apps.push({app:c.app||c.name||c.file,file:c.file,text:t.replace(/^[^—]{1,40}—\s*/,''),
+      sec:(/^([^—]{1,40})\s—\s/.exec(t)||[])[1]||'',trained:false});};
+  for(const[n,L]of ix.by){
+    if(!all&&!chosenN.has(n))continue;
+    for(const e of L)if(onOS(e.c))add(n,chosenN.get(n)||e.k,e.c,e.d);}
+  // chosen shortcuts in no set of this OS still list (B from the Pi's usage)
+  for(const[n,id]of chosenN)if(!rows.has(n)){const f=focusInfo(id);
+    rows.set(n,{id,apps:[{app:f.app||'(in no set)',file:'',text:f.text,sec:f.sec,trained:true}]});}
+  // the app(s) each chosen one is trained in
+  for(const[n,id]of chosenN){const r=rows.get(n);if(!r)continue;
+    const srcs=trainSrcs(id),src=srcs.length?srcs:[trainSrc(id)];
+    for(const x of r.apps)if(!x.file||src.includes(x.file))x.trained=true;
+    if(!r.apps.some(x=>x.trained)&&r.apps[0])r.apps[0].trained=true;}
+  return [...rows.values()];}
 function focusList(){
   const box=$('focuslist');if(!box)return;
+  const dlg=$('focusdlg');
+  if(dlg)dlg.querySelectorAll('[data-fpsort]').forEach(b=>b.style.fontWeight=b.dataset.fpsort===_fpSort?'700':'');
   const q=_focusQ.trim().toLowerCase(),cur=pkFocus(),inF=new Set(focusIds());
-  const chosen=(cfg&&cfg.kbd_train)||[];
-  const hit=(id,txt)=>!q||id.toLowerCase().includes(q)||txt.toLowerCase().includes(q);
-  const row=(id,f,extra)=>`<div data-fpick="${esc(id)}"${f.file?` data-ffile="${esc(f.file)}"`:''} style="padding:.2rem .3rem;border-bottom:1px solid var(--line);cursor:pointer${id===cur?';background:var(--panel2)':''}">
-    <b style="font-family:ui-monospace,monospace">${esc(id)}</b>${_fpWhere==='add'&&inF.has(id)?' <span style="color:var(--ok)">✓ in focus</span>':''} <span class="muted">${esc(f.app)}${f.sec?' · '+esc(f.sec):''}${extra}</span>
-    <div style="font-size:.74rem">${esc(f.text)}</div></div>`;
-  const mine=chosen.filter(id=>{const f=focusInfo(id);return hit(id,f.text+' '+f.app+' '+f.sec);});
-  const os=(cfg&&cfg.active_os)||'win',seen=new Set(chosen),others=[];
-  const corp=(refData('corpus')||[]).slice().sort((a,b)=>((b.os||'').startsWith(os)?1:0)-((a.os||'').startsWith(os)?1:0));
-  if(q)for(const c of corp)for(const[k,does]of Object.entries(c.shortcuts||{})){
-    if(seen.has(k)||others.length>=60)continue;
-    const t=String(does||'');
-    if(hit(k,t+' '+(c.app||''))){seen.add(k);others.push([k,{file:c.file,app:c.app||c.name||'',sec:(/^([^—]{1,40})\s—\s/.exec(t)||[])[1]||'',
-      text:t.replace(/^[^—]{1,40}—\s*/,'')}]);}}
-  box.innerHTML=`<div class="muted" style="margin:.1rem 0 .2rem">In training · ${mine.length}</div>
-    ${mine.map(id=>{const f=focusInfo(id);return row(id,f,` · ${f.st.per}/wk · ${f.st.s}`);}).join('')||'<div class="muted">none match</div>'}
-    ${q?`<div class="muted" style="margin:.5rem 0 .2rem">Other shortcuts · ${others.length}${others.length>=60?' (first 60)':''} — picking one adds it to training</div>
-      ${others.map(([k,f])=>row(k,f,'')).join('')||'<div class="muted">none match'+(refData('corpus')?'':' — the shortcut sets have not loaded')+'</div>'}`
-      :'<div class="muted" style="margin:.5rem 0">Type to search every shortcut set too.</div>'}`;}
+  const counts=_usageByNorm(),used=id=>(counts.get(_chordNorm(id))||{}).count||0;
+  const hit=r=>!q||r.id.toLowerCase().includes(q)||r.apps.some(x=>(x.app+' '+x.text+' '+x.sec).toLowerCase().includes(q));
+  let rows=focusRows(_fpAll).filter(hit);
+  rows.sort((a,b)=>used(b.id)-used(a.id)||a.id.localeCompare(b.id));
+  const st=id=>{const s=pkStage(id,counts);return `${s.per}/wk · ${s.s}`;};
+  const line=(r,x,others)=>{const isT=(cfg&&cfg.kbd_train||[]).includes(r.id),n=used(r.id);
+    return `<div data-fpick="${esc(r.id)}"${x.file?` data-ffile="${esc(x.file)}"`:''} style="display:grid;grid-template-columns:10rem 9rem 1fr;gap:.5rem;padding:.2rem .3rem;border-bottom:1px solid var(--line);cursor:pointer${r.id===cur?';background:var(--panel2)':''}">
+      <div><b style="font-family:ui-monospace,monospace">${esc(r.id)}</b>${inF.has(r.id)?' <span style="color:var(--ok)" title="in focus">✓</span>':''}
+        <div class="muted" style="font-size:.7rem">${n?n+'× used':'not used'}${isT?' · '+st(r.id):''}</div></div>
+      <div style="font-size:.74rem">${(A=>A.length?A.map(o=>esc(o.app)).join(', '):'<span class="muted">—</span>')(_fpSort==='app'?others:[x,...others])}</div>
+      <div style="font-size:.76rem">${_fpSort==='app'?'':`<span class="muted">${esc(x.app)}:</span> `}${esc(x.text||'(no description)')}${x.sec?` <span class="muted">· ${esc(x.sec)}</span>`:''}
+        ${others.map(o=>`<div class="muted" style="font-size:.72rem">${esc(o.app)}: ${esc(o.text||'(no description)')}</div>`).join('')}</div></div>`;};
+  const head=`<div class="muted" style="display:grid;grid-template-columns:10rem 9rem 1fr;gap:.5rem;padding:.1rem .3rem;font-size:.7rem;border-bottom:1px solid var(--line)">
+    <span>Shortcut</span><span>${_fpSort==='app'?'A · other apps':'A · apps'}</span><span>B · what it does, in each app</span></div>`;
+  let html='',n=0;
+  if(_fpSort==='app'){
+    const groups=new Map();
+    for(const r of rows)for(const x of r.apps){if(!_fpAll&&!x.trained)continue;
+      const G=groups.get(x.app)||[];G.push([r,x]);groups.set(x.app,G);}
+    for(const[app,G]of [...groups].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]))){
+      if(n>=FP_MAX)break;
+      html+=`<div style="margin:.5rem 0 .1rem;font-weight:600">${esc(app)} <span class="muted" style="font-weight:400">· ${G.length}</span></div>`;
+      for(const[r,x]of G){if(n++>=FP_MAX)break;html+=line(r,x,r.apps.filter(o=>o!==x));}}}
+  else for(const r of rows){if(n++>=FP_MAX)break;
+    const x=r.apps.find(o=>o.trained)||r.apps[0];html+=line(r,x,r.apps.filter(o=>o!==x));}
+  const what=_fpAll?'every shortcut':'chosen for training';
+  box.innerHTML=`<div class="muted" style="margin:.1rem 0 .2rem">${rows.length} ${what}${q?' matching':''}${n>FP_MAX?` (first ${FP_MAX} rows)`:''}${_fpAll?' — picking one not chosen adds it to training':''}</div>`
+    +(rows.length?head+html:`<div class="muted">none${q?' match':''}${refData('corpus')?'':' — the shortcut sets have not loaded'}</div>`);}
 function pkChooseFocus(){focusPick();}
 // The floating window.
 let focusWin=null,focusUsed={};
 // 30.27: Copy to Pi1. The 📋 in the floating window copies the text sent
-// From a mac (fid 9, read-only, at most 40 KB: about five seconds) to this
+// From a mac (fid 9, read-only, at most 1 MB: about two minutes) to this
 // computer's clipboard. ;;v;; types the same text 2,000 characters a part.
 const FROM_MAC_FID=9,FROM_MAC_PART=2000;
+// 1 MB at the channel's ~9 KB/s is about 110 s; the read's own idle watchdog
+// (READ_IDLE_MS) still ends a stalled one, so this is only the outer bound.
+const FROM_MAC_WAIT_MS=180000;
 let _fromMacWaiters=[],_ffMacMsg='';
 /* 30.32: the first two words of the first line 📋 would copy, beside it.
    null = not read yet. Read when the window opens and when the pointer
    comes to 📋 (at most every 15 s: a read is a USB transfer), and with
    every copy. */
-let _ffMacPrev=null,_ffMacPrevAt=0;
+let _ffMacPrev=null,_ffMacPrevAt=0,_ffMacBig=false;
 function fromMacPreview(t){
   const l=String(t||'').split(/\r?\n/).find(x=>x.trim())||'';
   const w=l.trim().split(/\s+/).slice(0,2).join(' ');
   return w.length>28?w.slice(0,27)+'…':w;}
 function focusMacPeek(){
-  if(!device||Date.now()-_ffMacPrevAt<15000)return;
+  // A big text is two minutes of USB: a hover must not start one. The size is
+  // known from the last read; 📋 itself still fetches whatever is there.
+  if(!device||Date.now()-_ffMacPrevAt<15000||_ffMacBig)return;
   _ffMacPrevAt=Date.now();
   fromMacFetch().then(()=>renderFocusFloat(),()=>{});}
 function fromMacFetch(){
   return new Promise((res,rej)=>{
     if(!device){rej(new Error('not connected'));return;}
-    const t=setTimeout(()=>{_fromMacWaiters=_fromMacWaiters.filter(x=>x!==ok);rej(new Error('the Pi did not answer'));},20000);
+    const t=setTimeout(()=>{_fromMacWaiters=_fromMacWaiters.filter(x=>x!==ok);rej(new Error('the Pi did not answer'));},FROM_MAC_WAIT_MS);
     const ok=o=>{clearTimeout(t);res(o);};
     _fromMacWaiters.push(ok);getFile(FROM_MAC_FID);});}
 function fromMacParts(n){const k=Math.ceil(n/FROM_MAC_PART);
@@ -9074,22 +9239,41 @@ async function focusFloat(){
     if(b.dataset.ff==='rm')focusRemove(i);
     else if(b.dataset.ff==='pick'){window.focus();focusPick(i);}
     else if(b.dataset.ff==='add'){window.focus();focusPick('add');}
-    else if(b.dataset.ff==='frommac')focusCopyFromMac();});
+    else if(b.dataset.ff==='frommac')focusCopyFromMac();
+    else if(b.dataset.ff==='take')focusSet(b.dataset.id,'add');});
+  // 30.34: a folded "Learning next" app stays folded (this browser only)
+  focusWin.document.addEventListener('toggle',e=>{const s=e.target.closest&&e.target.closest('[data-ffapp]');if(!s)return;
+    const shut=ffShut(),a=s.dataset.ffapp;if(s.open)shut.delete(a);else shut.add(a);
+    try{localStorage.setItem('hc.ffshut',JSON.stringify([...shut]));}catch(_){}},true);
   focusWin.document.addEventListener('mouseover',e=>{if(e.target.closest&&e.target.closest('[data-ff="frommac"]'))focusMacPeek();});
   focusDragBind(focusWin.document);
+  focusNeedsCorpus();
   renderFocusFloat();renderFocusChip();focusMacPeek();}
+/* 30.34: below the focus cards, per app, the first three chosen shortcuts
+   not yet learned and not already in focus, in training order. Each app is
+   a section that folds; which are folded is this browser's (hc.ffshut). */
+const FF_NEXT=3;
+function focusNextByApp(counts){
+  const inF=new Set(focusIds()),by=new Map();
+  for(const id of ((cfg&&cfg.kbd_train)||[])){
+    if(inF.has(id))continue;
+    const f=focusInfo(id,counts);if(f.st.s==='learned')continue;
+    const app=f.app||'(in no set)',L=by.get(app)||[];
+    if(L.length<FF_NEXT){L.push(f);by.set(app,L);}}
+  return by;}
+function ffShut(){try{return new Set(JSON.parse(localStorage.getItem('hc.ffshut')||'[]'));}catch(_){return new Set();}}
 function renderFocusFloat(flash){
   if(!focusWin||focusWin.closed)return;
   // 29.24.2 (2026-10-09): the window uses Canvas/CanvasText with
   // color-scheme set.
   const hi=getComputedStyle(document.documentElement).getPropertyValue('--hi').trim()||'#2563eb';
-  const ids=focusIds();
+  const ids=focusIds(),counts=_usageByNorm();
   const d=focusWin.document;
   d.documentElement.style.colorScheme='light dark';
   d.body.style.cssText=`margin:0;padding:.4rem .5rem;font:14px system-ui,sans-serif;background:${flash?'rgba(34,197,94,.35)':'Canvas'};color:CanvasText;transition:background .4s`;
   // 30.16: one card per shortcut; ⠿ drags it up or down (focusDragBind)
   d.body.innerHTML=(!ids.length?'<p style="margin:.2rem 0">Nothing chosen to practise yet.</p>':
-    ids.map((id,i)=>{const f=focusInfo(id),n=focusUsed[id]||0;return `
+    ids.map((id,i)=>{const f=focusInfo(id,counts),n=focusUsed[id]||0;return `
     <div class="fcard" data-i="${i}" style="display:flex;gap:.4rem;align-items:flex-start;padding:.3rem .2rem;border-bottom:1px solid rgba(128,128,128,.35)">
       <span class="fgrip" data-i="${i}" title="drag to reorder" style="cursor:grab;user-select:none;opacity:.6;padding:.1rem .15rem;touch-action:none">⠿</span>
       <div style="flex:1;min-width:0">
@@ -9103,8 +9287,19 @@ function renderFocusFloat(flash){
     +'<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap"><button data-ff="add" title="add a shortcut to focus on">＋ add</button>'
     +`<button data-ff="frommac" title="Copy the text sent  (Copy to Pi1) to this computer's clipboard${_ffMacPrev?' — starts: '+esc(_ffMacPrev):''}">📋${
       _ffMacPrev===null?'':` <span style="font-size:.72rem;opacity:.85">${_ffMacPrev?esc(_ffMacPrev):'(nothing sent)'}</span>`}</button>`
-    +`<span style="font-size:.72rem;opacity:.8">${esc(_ffMacMsg)}</span></div>`;
+    +`<span style="font-size:.72rem;opacity:.8">${esc(_ffMacMsg)}</span></div>`
+    +focusNextHTML(counts);
   if(flash)setTimeout(()=>renderFocusFloat(false),700);}
+function focusNextHTML(counts){
+  const by=focusNextByApp(counts);if(!by.size)return '';
+  const shut=ffShut();
+  return `<div style="margin-top:.5rem;font-size:.72rem;opacity:.75">Learning next — top ${FF_NEXT} per app · ＋ adds one to focus</div>`
+    +[...by].map(([app,L])=>`<details data-ffapp="${esc(app)}"${shut.has(app)?'':' open'} style="margin-top:.2rem">
+      <summary style="cursor:pointer;font-size:.8rem;font-weight:600">${esc(app)} <span style="font-weight:400;opacity:.7">· ${L.length}</span></summary>
+      ${L.map(f=>`<div style="display:flex;gap:.4rem;align-items:baseline;padding:.1rem 0 .1rem .9rem;border-bottom:1px solid rgba(128,128,128,.2)">
+        <span style="font:600 .85rem ui-monospace,monospace;white-space:nowrap">${esc(f.id)}</span>
+        <span style="flex:1;font-size:.76rem;min-width:0">${esc(f.text)}<span style="opacity:.65"> · ${f.st.per}/wk · ${esc(f.st.s)}</span></span>
+        <button data-ff="take" data-id="${esc(f.id)}" title="add to focus" style="font-size:.7rem;padding:0 .3rem">＋</button></div>`).join('')}</details>`).join('');}
 // "Used": the engine sent a report carrying a focus chord.
 // 30.16: every shortcut in the focus list is watched, each counted on its own
 let _focusOn={};
@@ -9162,24 +9357,34 @@ function _usageByNorm(){
    which is how OneNote's text came to sit on his RStudio choices. */
 function corpusDesc(chord,file){
   const want=_chordNorm(chord),aos=/^mac/i.test(cfg&&cfg.active_os||'')?'mac':'win';
-  if(file)for(const c of (refData('corpus')||[]))if(c.file===file)
-    for(const[k,d]of Object.entries(c.shortcuts||{}))
-      if(_chordNorm(k)===want)return {text:d,app:c.app||c.name||c.file,file:c.file};
+  const hits=corpusIndex().by.get(want)||[];
+  const out=e=>({text:e.d,app:e.c.app||e.c.name||e.c.file,file:e.c.file});
+  if(file)for(const e of hits)if(e.c.file===file)return out(e);
   let any=null;
-  for(const c of (refData('corpus')||[])){
-    const fam=/^mac/i.test(c.os||'')?'mac':/^win/i.test(c.os||'')?'win':'';
-    for(const[k,d]of Object.entries(c.shortcuts||{}))
-      if(_chordNorm(k)===want){
-        const hit={text:d,app:c.app||c.name||c.file,file:c.file};
-        if(fam===aos)return hit;
-        any=any||hit;}}
+  for(const e of hits){
+    const fam=/^mac/i.test(e.c.os||'')?'mac':/^win/i.test(e.c.os||'')?'win':'';
+    if(fam===aos)return out(e);
+    any=any||out(e);}
   return any;}
+/* 30.34: the sets indexed by normalised chord, once per corpus object
+   (refData memoises it): {by: norm -> [{c, k, d}] in set order, keys: file
+   -> Set of norms}. Every lookup used to re-normalise all ~870 entries --
+   69 ms to describe his 51 practised shortcuts. Read only. */
+const _corpIdx=new WeakMap();
+function corpusIndex(){
+  const list=refData('corpus')||[];
+  let ix=_corpIdx.get(list);if(ix)return ix;
+  ix={by:new Map(),keys:new Map()};
+  for(const c of list){const ks=new Set();
+    for(const[k,d]of Object.entries(c.shortcuts||{})){const n=_chordNorm(k);ks.add(n);
+      const L=ix.by.get(n);if(L)L.push({c,k,d});else ix.by.set(n,[{c,k,d}]);}
+    ix.keys.set(c.file,ks);}
+  _corpIdx.set(list,ix);return ix;}
 // Every set that has this chord: [{file, app, os}]
 function corpusSetsFor(chord){
-  const want=_chordNorm(chord),out=[];
-  for(const c of (refData('corpus')||[]))
-    if(Object.keys(c.shortcuts||{}).some(k=>_chordNorm(k)===want))
-      out.push({file:c.file,app:c.app||c.name||c.file,os:c.os||''});
+  const out=[],seen=new Set();
+  for(const e of (corpusIndex().by.get(_chordNorm(chord))||[])){if(seen.has(e.c))continue;seen.add(e.c);
+    out.push({file:e.c.file,app:e.c.app||e.c.name||e.c.file,os:e.c.os||''});}
   return out;}
 /* The set a chosen shortcut came from: cfg.kbd_train_src (written when it is
    chosen, or picked in Chosen to practise) if that set still has it; else
@@ -9193,8 +9398,7 @@ function trainSrc(ch){
   if(sets.length===1)return sets[0].file;
   const chosen=((cfg&&cfg.kbd_train)||[]).filter(x=>x!==ch).map(_chordNorm);
   const aos=/^mac/i.test(cfg&&cfg.active_os||'')?'mac':'win';
-  const score=s=>{const c=(refData('corpus')||[]).find(x=>x.file===s.file);
-    const ks=new Set(Object.keys((c&&c.shortcuts)||{}).map(_chordNorm));
+  const score=s=>{const ks=corpusIndex().keys.get(s.file)||new Set();
     return chosen.filter(n=>ks.has(n)).length*2+((s.os||'').toLowerCase().startsWith(aos)?1:0);};
   return sets.slice().sort((a,b)=>score(b)-score(a))[0].file;}
 function chosenDesc(ch){return corpusDesc(ch,trainSrc(ch));}
@@ -9265,6 +9469,35 @@ function trainLogHTML(){
     <p class="muted" style="font-size:.74rem">"Started" is the day the Pi first saw it on your list.
       A rate counts only the weeks its app was in use.</p></details>`;}
 let _trainGrpF = '', _trainSort = '';                          // 30.21: view only
+/* 30.34: the mirror keyboard, read from the mouse.mirror_keyboard mapping
+   group: a key the left hand presses on a layer -> the right-hand key it
+   sends. {out usage -> {key: pressed usage, layer}}. A kbd:*,<usage>
+   member is read on the layer most of the group's keys are remapped on
+   (layer 3 in his profile; layer 1 remaps a few of the same keys for
+   other reasons). Shared kbd_mappings only; read only. */
+const MIRROR_GROUP = 'mouse.mirror_keyboard';
+function mirrorMap(){
+  const g = ((cfg && cfg.mapping_groups) || {})[MIRROR_GROUP], km = (cfg && cfg.kbd_mappings) || {};
+  const out = new Map(); if(!g) return out;
+  const mem = (g.members || []).map(m => /^kbd:(\*|\d+),(\d+)$/.exec(m)).filter(Boolean);
+  const plain = (L, u) => { const v = km[L + ',' + u]; return Number.isInteger(v) ? v : null; };
+  const votes = {};
+  for(const m of mem){ const u = +m[2];
+    for(const k of Object.keys(km)){ const [L, x] = k.split(','); if(+x === u && L !== '0' && plain(L, u) != null) votes[L] = (votes[L] || 0) + 1; }}
+  const main = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0];
+  for(const m of mem){ const u = +m[2], L = m[1] === '*' ? main : m[1];
+    const v = L != null ? plain(L, u) : null;
+    if(v != null && !out.has(v)) out.set(v, {key: u, layer: +L}); }
+  return out;}
+/* " (Mirror: C)" for a chord whose key is on the RIGHT hand and the mirror
+   keyboard can send. The layer also swaps some pairs both ways (T<->Y,
+   G<->H), so a left-hand key gets no note. Right hand = the QWERTY
+   touch-typing half from 7, Y, H, N; 6 is left, as the layer uses it. */
+const RIGHT_HAND = new Set([0x24, 0x25, 0x26, 0x27, 0x2d, 0x2e, 0x2a, 0x1c, 0x18, 0x0c, 0x12, 0x13, 0x2f,
+  0x30, 0x31, 0x0b, 0x0d, 0x0e, 0x0f, 0x33, 0x34, 0x28, 0x11, 0x10, 0x36, 0x37, 0x38]);
+function mirrorNote(id, mm){
+  const pc = parseCorpusChord(id), m = pc && RIGHT_HAND.has(pc.canon) && mm.get(pc.canon);
+  return m ? ` <span class="muted" style="font-size:.78rem" title="the same chord with ${esc(KEYS[m.key] || '?')} on layer ${m.layer} (${MIRROR_GROUP})">(Mirror: ${esc(KEYS[m.key] || '?')})</span>` : '';}
 function renderTraining(){
   const el = $('trainbody'); if(!el) return;
   const haveU = !!usageData;
@@ -9301,7 +9534,7 @@ function renderTraining(){
         <tr class="hdr"><td><b>Priority</b></td><td><b>Shortcut</b></td>
             <td><a class="mlink" id="tgsort" title="Sort by group (click again: by priority)"><b>Group</b>${_trainSort === 'group' ? ' ▲' : ''}</a></td><td><b>Does what</b></td>
             <td><b>Per week</b></td><td><b>Total</b></td><td></td></tr>
-        ${vrows.map((row) => { const i = row.prio - 1;
+        ${(mm => vrows.map((row) => { const i = row.prio - 1;
           const id = row.ch, c = cnt(id);
           // 30.17.1: from the set it was chosen from (desc[], the Pi's
           // usage description, picks the first set -- not used here).
@@ -9329,7 +9562,7 @@ function renderTraining(){
             <td style="white-space:nowrap"><span class="muted" title="drag to reorder">⠿</span>
               <input type="number" min="1" max="${trows.length}" value="${i+1}"
                 data-tprio="${esc(row.id)}" style="width:3.2rem"></td>
-            <td style="font-family:ui-monospace,monospace">${esc(id)}${others.length ? `<div class="muted" style="font-size:.68rem;font-family:inherit"
+            <td style="font-family:ui-monospace,monospace">${esc(id)}${mirrorNote(id, mm)}${others.length ? `<div class="muted" style="font-size:.68rem;font-family:inherit"
                 title="counted together">🔗 ${others.map(x => `${esc(x)} <a class="mlink" data-tunlink="${esc(x)}" title="Stop counting ${esc(x)} with ${esc(id)}">✕</a>`).join(' | ')}</div>` : ''}</td>
             <td class="muted" style="font-size:.72rem">${esc(row.grp || '')}</td>
             <td class="muted">${d ? esc(d.text) + (srcs.length > 1
@@ -9346,7 +9579,7 @@ function renderTraining(){
                    title="Link another shortcut: counted together (Copy line up | down)">🔗</a>
                 <a class="mlink" data-tknow="${esc(id)}"
                    title="I already know this one — stop practising it">✓ know it</a>
-                <a class="mlink" data-untrain="${esc(id)}" data-untrainfile="${esc(row.src)}" title="stop practising this${row.src && trainSrcs(id).length > 1 ? ' in ' + esc(appName(row.src)) : ''}">✕</a></td></tr>`;}).join('')}
+                <a class="mlink" data-untrain="${esc(id)}" data-untrainfile="${esc(row.src)}" title="stop practising this${row.src && trainSrcs(id).length > 1 ? ' in ' + esc(appName(row.src)) : ''}">✕</a></td></tr>`;}).join(''))(mirrorMap())}
       </table>
       <p class="muted" style="font-size:.75rem">A zero in <b>Per week</b> is the point of the list:
         a shortcut you decided to learn and have not reached for.${haveU ? '' : ' Load Usage for the counts.'}</p>
@@ -9645,7 +9878,9 @@ function inputPartsUI(host,r,close){
 /* Convert a row to a different input kind, carrying its action and note. */
 function asgRetype(r,to){
   // 30.32: a copy (copyOf) keeps the original's note
-  const act=r.out,note=r.copyOf?getNote(rowNoteKey(r.copyOf)):r.isNew?'':getNote(rowNoteKey(r));
+  let act=r.out;const note=r.copyOf?getNote(rowNoteKey(r.copyOf)):r.isNew?'':getNote(rowNoteKey(r));
+  // 30.34: only a chord can have a follow-on key; elsewhere it is dropped
+  if(to.kind!=='mc'&&thenSpec(act)){act=thenInner(act);toast('the follow-on key stays with chords only — not carried over');}
   const layers=r.layers&&r.layers.size?[...r.layers]:[layer];
   // 22.7: a brand-new row has no old shape to remove.
   if(!r.isNew)asgDeleteRow(r);                       // remove the old shape
@@ -11066,6 +11301,45 @@ $('pluspill').ondragstart=e=>{window._plusDrag=true;e.dataTransfer.setData('plus
    within gap_ms of the last (engine: s6 _taps_press, MAPPING_MODEL §1).
    Editors show and edit `inner`, and wrap it again on write. */
 const TAPS_GAP_DEFAULT=350;
+/* 30.34: FOLLOW-ON KEYS. A chord rule's action may be ["then", {ms, first,
+   keys: {usage: action}}, inner]: for ms after the chord, a key in keys
+   sends its action instead (engine: s6 _then_arm, MAPPING_MODEL §1).
+   inner is the chord's own action (null: as usual). Always the OUTERMOST
+   wrapper and never with tap counts; the mod-chord editor edits inner as
+   ever and wraps it again on write (thenWrap). */
+const THEN_MS_DEFAULT=800;
+function thenSpec(a){return Array.isArray(a)&&a[0]==='then'?(a[1]||{}):null;}
+function thenInner(a){return Array.isArray(a)&&a[0]==='then'?(a[2]??null):a;}
+function thenRead(){const on=$('thenon');if(!on||!on.checked)return null;
+  const blk=on.closest('.thenblock');let extra={};
+  try{extra=JSON.parse(blk.dataset.extra||'{}');}catch(_){}
+  let m=0;blk.querySelectorAll('[data-thenmod]:checked').forEach(x=>m|=+x.dataset.thenmod);
+  const keys=Object.assign({},extra);
+  keys[String(+$('thenkey').value)]=['keymods',+$('thenout').value,m];
+  return {ms:Math.max(50,Math.min(10000,+$('thenms').value||THEN_MS_DEFAULT)),
+    first:$('thenfirst').value==='wait'?'wait':'now',keys};}
+function thenWrap(w){const sp=thenRead();if(!sp)return w;
+  if(Array.isArray(w)&&w[0]==='taps'){toast('a follow-on key cannot go with tap counts — not added',true);return w;}
+  return ['then',sp,w??null];}
+function thenHTML(sp,multiTaps){
+  const ks=Object.entries((sp&&sp.keys)||{}),[k0,a0]=ks[0]||[String(0x17),['keymods',0x17,0x0A]];
+  const extra=Object.fromEntries(ks.slice(1));
+  const outU=Array.isArray(a0)&&(a0[0]==='keymods'||a0[0]==='key')?+a0[1]:+k0;
+  const outM=Array.isArray(a0)&&a0[0]==='keymods'?+a0[2]||0:0;
+  if(multiTaps)return `<div class="thenblock muted" style="font-size:.74rem;margin-top:.4rem">A follow-on key cannot be added to a rule with tap counts.</div>`;
+  return `<div class="thenblock" data-extra="${esc(JSON.stringify(extra))}" style="margin-top:.45rem;padding-top:.35rem;border-top:1px dashed var(--line);font-size:.78rem"
+      title="A key pressed soon after this chord sends something else instead (Ctrl+Shift+4, then T: Win+Shift+T)">
+    <label><input type="checkbox" id="thenon" ${sp?'checked':''}> <b>Then</b> — a follow-on key</label>
+    <div class="thenbody" ${sp?'':'style="display:none"'}>
+      within <input id="thenms" type="number" min="50" max="10000" step="50" value="${+(sp&&sp.ms)||THEN_MS_DEFAULT}" style="width:4.8rem"> ms,
+      <select id="thenkey" style="width:auto">${keyOpts(+k0)}</select> sends
+      <span>${[[0x01,'Ctrl'],[0x02,'Shift'],[0x04,'Alt/Opt'],[0x08,'Cmd/Win']].map(([b,n])=>
+        `<label style="margin-right:.35rem"><input type="checkbox" data-thenmod="${b}" ${outM&b?'checked':''}>${n}</label>`).join('')}</span>
+      + <select id="thenout" style="width:auto">${keyOpts(outU)}</select>
+      ${ks.length>1?`<span class="muted"> (+${ks.length-1} more follow-on key${ks.length>2?'s':''}, kept)</span>`:''}
+      <div style="margin-top:.2rem">This chord itself: <select id="thenfirst" style="width:auto">
+        <option value="now" ${(sp&&sp.first)!=='wait'?'selected':''}>send at once (the follow-on comes after it)</option>
+        <option value="wait" ${(sp&&sp.first)==='wait'?'selected':''}>wait — send it only if no follow-on comes</option></select></div></div></div>`;}
 function tapsInner(a){return Array.isArray(a)&&a[0]==='taps'?(a[2]??null):a;}
 function tapsSpec(a){return Array.isArray(a)&&a[0]==='taps'?(a[1]||{}):null;}
 /* 30.10: TAP COUNTS, two-stage. Every count of a key is listed -- 1st
@@ -11803,7 +12077,11 @@ function chordRivalsBind(ed){
       const ids=[...box.querySelectorAll('[data-mcrid]')].map(x=>x.dataset.mcrid);
       const o=mselPlace(ids,[from],li.dataset.mcrid);from=null;if(o)write(o);};});}
 function renderModChordEd(ed){
-  const cur=findModChord(sel.mods,sel.canon,sel.mcKey);
+  const cur0=findModChord(sel.mods,sel.canon,sel.mcKey);
+  // 30.34: a follow-on wraps the rule; everything below edits what is inside
+  const thn=thenSpec(cur0&&cur0.action);
+  const cur=cur0&&thn?Object.assign({},cur0,{action:thenInner(cur0.action)}):cur0;
+  const curAct=()=>thenInner((findModChord(sel.mods,sel.canon,sel.mcKey)||{}).action);
   // 30.15: a pack's rule is what this shortcut does -- shown, not edited
   // here (the pack owns it; Assignments is where packs are managed)
   const pr=packChordFor(sel.mods,sel.canon);
@@ -11842,7 +12120,7 @@ function renderModChordEd(ed){
         <button id="newmacro" style="margin-top:.35rem">＋ New macro</button><div id="inlinemacro"></div>
       </div>
       <label>On press${a?'':' <span class="muted" style="font-weight:400">(not a rule yet)</span>'}</label><select id="mcact">
-        ${a?'':(tsp?'<option value="asusual" selected>As usual (the keys themselves)</option>'
+        ${a?'':(tsp||thn?'<option value="asusual" selected>As usual (the keys themselves)</option>'
                    :'<option value="" selected disabled>— choose what it does —</option>')}
         <option value="suppress" ${a&&a[0]==='suppress'?'selected':''}>Nothing (swallow)</option>
         <option value="passthru" ${a&&a[0]==='passthru'?'selected':''}>Pass through unchanged</option>
@@ -11853,6 +12131,7 @@ function renderModChordEd(ed){
         ${a&&a[0]==='expansion'?`<option value="expansion" selected>Expansion: ${esc(a[2]||'')}</option>`:''}
       </select><div id="mcargwrap"></div>
       ${tapsHTML(tsp,cur&&cur.action)}
+      ${thenHTML(thn,!!tsp)}
       ${osScopeHTML('mcos',os)}
       ${noteFieldHTML(noteKey('mc',key))}
       ${groupAssignHTML('mc:'+key)}
@@ -11867,7 +12146,7 @@ function renderModChordEd(ed){
   const refresh=()=>{
     const k=$('mcact').value,w=$('mcargwrap');
     // 30.10: the count being assigned, not the rule's main slot
-    const c2=tapsCounts((findModChord(sel.mods,sel.canon,sel.mcKey)||{}).action)[tapsEditK()]||['suppress'];
+    const c2=tapsCounts(curAct())[tapsEditK()]||['suppress'];
     const outKey=c2[0]==='keymods'||c2[0]==='key'?c2[1]:(ui.pressKey||0x28);
     const outMods=c2[0]==='keymods'?(c2[2]||0):0;
     w.innerHTML=
@@ -11878,11 +12157,11 @@ function renderModChordEd(ed){
     bindArgs();};
   const commit=()=>{
     const k=$('mcact').value,el=$('mcarg'),v=el?el.value:null;
-    if(!k)return;                            // 29.25.1: nothing chosen yet
+    if(!k&&!$('thenon')?.checked)return;     // 29.25.1: nothing chosen yet
     let act;
-    if(k==='asusual')act=null;                                // 30.10
+    if(!k||k==='asusual')act=null;                    // 30.10; 30.34 then-only
     else if(k==='suppress')act=['suppress'];
-    else if(k==='expansion')act=tapsCounts((findModChord(sel.mods,sel.canon,sel.mcKey)||{}).action)[tapsEditK()]||['suppress'];
+    else if(k==='expansion')act=tapsCounts(curAct())[tapsEditK()]||['suppress'];
     else if(k==='passthru')act=['passthru'];
     else if(k==='text')act=['text',v==null?'':v];
     else if(k==='macro')act=['macro',+v||1];
@@ -11893,14 +12172,15 @@ function renderModChordEd(ed){
     // move between OS scopes if needed, then write
     for(const t of [cfg.mod_chords||{},...Object.values(cfg.os_profiles||{}).map(p=>p&&p.mod_chords).filter(Boolean)])
       delete t[key];
-    {const w=tapsWrap(tapsRead(),act);if(w!=null)mcTable(newOs)[key]=w;}   // 30.1 / 30.10
+    {const w=thenWrap(tapsWrap(tapsRead(),act));if(w!=null)mcTable(newOs)[key]=w;}   // 30.1 / 30.10 / 30.34
     sel.os=newOs;
     toast('shortcut updated — ⬆ Save to device to apply');};
   const bindArgs=()=>ed.querySelectorAll('#mcargwrap select,#mcargwrap input')
     .forEach(x=>{x.onchange=()=>{commit();renderMapTable();};});
   refresh();
-  ed.querySelectorAll('#mcact,#mcos,#tapsn,#tapsgap,#tapsfirst').forEach(x=>x.onchange=()=>{
+  ed.querySelectorAll('#mcact,#mcos,#tapsn,#tapsgap,#tapsfirst,#thenon,#thenms,#thenkey,#thenout,#thenfirst,[data-thenmod]').forEach(x=>x.onchange=()=>{
     if(x.id==='mcact')refresh();
+    if(x.id==='thenon'){const b=ed.querySelector('.thenbody');if(b)b.style.display=x.checked?'':'none';}
 
     commit();renderMapTable();});
   bindNoteField(noteKey('mc',key));
@@ -11908,7 +12188,7 @@ function renderModChordEd(ed){
   bindEditorCommon(a2=>{
     for(const t of [cfg.mod_chords||{},...Object.values(cfg.os_profiles||{}).map(p=>p&&p.mod_chords).filter(Boolean)])
       delete t[key];
-    {const w=tapsWrap(tapsRead(),a2);if(w!=null)mcTable(($('mcos')&&$('mcos').value)||'')[key]=w;}});
+    {const w=thenWrap(tapsWrap(tapsRead(),a2));if(w!=null)mcTable(($('mcos')&&$('mcos').value)||'')[key]=w;}});
   $('mcdel').onclick=()=>{
     for(const t of [cfg.mod_chords||{},...Object.values(cfg.os_profiles||{}).map(p=>p&&p.mod_chords).filter(Boolean)])
       delete t[key];
@@ -12499,22 +12779,50 @@ function _renderEditorBody(){
   if(roleHere)ui.press='layer';
   // 28.4 (2026-09-24): name the tap too (same record as the hold).
   const _thNow=isBtn?_thLookup(sel.id,selDev):null;
-  const _tapTxt=(_thNow&&_thNow[0]&&!(_thNow[0][0]==='btn'&&+_thNow[0][1]===sel.id))
-    ?' · tap: '+actShort(_thNow[0]):(isBtn&&_thNow?' · tap: click':'');
+  // 30.34.3: a layer key's tap; a null tap action is "nothing"
+  const _ktNow=(!isBtn&&srcLayer!=null)?_ktLookup(canon,selDev):null;
+  const _tapA=isBtn?(_thNow?_thNow[0]:undefined):(_ktNow?_ktNow[0]:null);
+  const _tapMs=isBtn?(_thNow&&_thNow[2]):(_ktNow&&_ktNow[1]);
+  const _tapNone=a=>!a||a[0]==='none';
+  const _tapTxt=srcLayer==null?'':(_tapNone(_tapA)?' · tap: nothing'
+    :(isBtn&&_tapA[0]==='btn'&&+_tapA[1]===sel.id)?' · tap: click'
+    :' · tap: '+actShort(_tapA))+(_tapMs?' ≤'+_tapMs+' ms':'');
   const layerBadge=srcLayer!=null?` <span class="status layerkey" style="background:rgba(184,134,11,.55)" title="${layer===0?'Edit this here.':'This belongs to the button itself — edit it on layer 0.'}">Hold → Layer ${srcLayer}${esc(_tapTxt)}${layer===0?'':' (set on layer 0)'}</span>`:'';
   // The Tap picker offered beside "Hold → Layer" (refresh() below).
+  // 30.34.3: Nothing and Key… too, keys as well as buttons, and the tap
+  // time beside it. A tap fires only on a quick press-and-release with
+  // nothing else pressed and no other layer held.
   const _tapPickHTML=()=>{
-    const cur=(_thNow&&_thNow[0])||['btn',sel.id];
-    const isClick=cur[0]==='btn'&&+cur[1]===sel.id;
-    const curMac=cur[0]==='macro'?+cur[1]:null;
-    const other=!isClick&&curMac==null;
-    return ` <label style="font-size:.78rem;margin-left:.4rem" title="A quick TAP does this; HOLDING opens the layer. Both live on the button itself, so this is set here on layer 0.">Tap:
+    // a button with no tap/hold yet clicks itself; a key taps to nothing
+    const cur=_tapA===undefined?['btn',sel.id]:_tapA;
+    const none=_tapNone(cur);
+    const isClick=isBtn&&!none&&cur[0]==='btn'&&+cur[1]===sel.id;
+    const curMac=!none&&cur[0]==='macro'?+cur[1]:null;
+    const isKey=!none&&cur[0]==='key';
+    const other=!none&&!isClick&&!isKey&&curMac==null;
+    return ` <label style="font-size:.78rem;margin-left:.4rem" title="A quick TAP does this; HOLDING opens the layer. A tap counts only when nothing else is pressed in between and no other layer is held. Set here on layer 0.">Tap:
       <select id="tapAct" style="width:auto">
-        <option value="click" ${isClick?'selected':''}>click (${esc(btnLabel(sel.id).replace(/\s*\(.*\)$/,''))})</option>
+        <option value="none" ${none?'selected':''}>nothing</option>
+        ${isBtn?`<option value="click" ${isClick?'selected':''}>click (${esc(btnLabel(sel.id).replace(/\s*\(.*\)$/,''))})</option>`:''}
+        <option value="key" ${isKey?'selected':''}>Key…</option>
         ${other?`<option value="keep" selected>${esc(actShort(cur))} (current)</option>`:''}
         ${Object.keys(cfg.macros||{}).map(Number).sort((a,b)=>a-b).map(n=>
           `<option value="macro:${n}" ${n===curMac?'selected':''}>Macro ${n} · ${esc(macroLabel(n))}</option>`).join('')}
-      </select></label>`;};
+      </select></label>${isKey?` <select id="tapKey" style="width:auto">${keyOpts(+cur[1])}</select>`:''}
+      <label style="font-size:.78rem;margin-left:.3rem" title="How quickly the press must be let go for it to count as a tap. Empty = 190 ms.">within
+        <input id="tapMs" type="number" min="10" max="2000" step="10" placeholder="190" value="${_tapMs||''}" style="width:4.5em"> ms</label>`;};
+  // What the Tap controls say, as [action, ms|null]; undefined when the
+  // picker is not on screen (keep what is stored).
+  const _tapRead=()=>{
+    const ts=$('tapAct');if(!ts)return undefined;
+    const v=ts.value;let a;
+    if(v==='none')a=null;
+    else if(v==='click')a=['btn',sel.id];
+    else if(v==='key')a=['key',$('tapKey')?+$('tapKey').value:0x2A];
+    else if(v.startsWith('macro:'))a=['macro',+v.slice(6)];
+    else a=_tapA===undefined?['btn',sel.id]:_tapA;           // keep
+    const m=parseInt(($('tapMs')||{}).value,10);
+    return[a,(m>=10&&m<=2000)?m:null];};
   // Layer 0 only. 27.6: never for Scroll up/down (20/21): a detent has no
   // hold.
   const _isScrollDir=isBtn&&(sel.id===20||sel.id===21);
@@ -12573,7 +12881,7 @@ function _renderEditorBody(){
         const cur=cfg.tap_hold&&cfg.tap_hold[sel.id];
         if(cur&&!confirm(
             `Remove the layer role from ${btnLabel(sel.id)} on ALL devices?\n\n`
-            +`This also clears its tap action (${actShort(cur[0])}), because `
+            +`This also clears its tap action (${cur[0]?actShort(cur[0]):'nothing'}), because `
             +`they are stored together.\n\nCancel keeps it; switch the scope `
             +`to this device only to change it here alone.`)){
           return false;}
@@ -12581,16 +12889,24 @@ function _renderEditorBody(){
         return true;}
       const prev=_thLookup(sel.id,selDev);
       // 28.4: the TAP half, from its own picker when it is on screen.
-      let tap=(prev&&prev[0])||['btn',sel.id];
-      const ts=$('tapAct');
-      if(ts){const v=ts.value;
-        if(v==='click')tap=['btn',sel.id];
-        else if(v.startsWith('macro:'))tap=['macro',+v.slice(6)];}
-      th[sel.id]=[tap,L];
+      // 30.34.3: null = taps to nothing; a third member is the tap time.
+      const tr=_tapRead();
+      const tap=tr?tr[0]:(prev?prev[0]:['btn',sel.id]);
+      const ms=tr?tr[1]:(prev&&prev[2]);
+      th[sel.id]=ms?[tap,L,ms]:[tap,L];
       return true;}
     const lk=_lkFor(selDev,devScoped);
     if(L==null){ if(devScoped)lk[canon]=null; else delete lk[canon]; }
-    else lk[canon]=L;
+    else{
+      lk[canon]=L;
+      // 30.34.3: the key's tap, in key_taps(_by_device) -- written only
+      // when the Tap controls are on screen, and only if it changed.
+      const tr=_tapRead(), was=_ktLookup(canon,selDev);
+      if(tr&&JSON.stringify(tr[0]?tr:null)!==JSON.stringify(was)){
+        const kt=_ktFor(selDev,devScoped);
+        if(tr[0])kt[canon]=tr;
+        else if(devScoped&&(canon in (cfg.key_taps||{})))kt[canon]=null;
+        else delete kt[canon];}}
     return true;}
   const apply=a=>{
     // 23.6: refuse a device-scoped write with no device. `scope` below is
@@ -12633,7 +12949,7 @@ function _renderEditorBody(){
             ?'selected':''}>${lbl}</option>`).join('')}</select>
         <div class="muted" style="font-size:.72rem">Wheel ticks fire on press
         only — a tick is an event, not a state you can hold.</div>`:
-      p==='layer'?`<select id="pressLayer">${allLayers().filter(L=>L!==0).map(L=>`<option value="${L}" ${L===srcLayer?'selected':''}>${esc(layerName(L))}</option>`).join('')}<option value="__new__">＋ new layer</option></select>${isBtn?_tapPickHTML():''}`:'';
+      p==='layer'?`<select id="pressLayer">${allLayers().filter(L=>L!==0).map(L=>`<option value="${L}" ${L===srcLayer?'selected':''}>${esc(layerName(L))}</option>`).join('')}<option value="__new__">＋ new layer</option></select>${_tapPickHTML()}`:'';
     // quick-assign boxes only make sense for direct actions, not layer/dpi
     $('pressAssign').style.display=(p==='key'||p==='macro'||p==='suppress'||p==='pass'||p==='value')?'':'none';
     const r=$('release').value;
@@ -12641,7 +12957,7 @@ function _renderEditorBody(){
   refresh();
   // Bind every select/input in the editor (the number pickers are created
   // by refresh()).
-  ed.querySelectorAll('#press,#release,#pressArg select,#relArg select,#osscope,#tapsn,#tapsgap,#tapsfirst')
+  ed.querySelectorAll('#press,#release,#pressArg select,#pressArg input,#relArg select,#osscope,#tapsn,#tapsgap,#tapsfirst')
     .forEach(x=>x.onchange=()=>{
             // Rebuild the sub-dropdown only when the top-level mode
       // (#press/#release) changes.
@@ -12658,9 +12974,10 @@ function _renderEditorBody(){
         // does not exist yet, which is correct: there is nothing there.
         if(!isBtn)delete kmapRead()[key];   // a layer key types nothing while held
         render();
+        const what=/^tap/.test(x.id)?'tap':'layer trigger';   // 30.34.3
         toast(devScoped
-          ?`layer trigger set on ${devName(selDev)} only — ⬆ Save to device`
-          :'layer trigger set on ALL devices — ⬆ Save to device');
+          ?`${what} set on ${devName(selDev)} only — ⬆ Save to device`
+          :`${what} set on ALL devices — ⬆ Save to device`);
         return;}
       // leaving layer mode: drop the layer-source entry. 25.1.2
       // (2026-09-09): only from layer 0; on any other layer this edits
@@ -14295,7 +14612,7 @@ function renderDynTable(view){
 // <details>.
 const _SEARCH_SKIP=new Set(['SCRIPT','STYLE','NOSCRIPT','OPTION']);
 const SEARCH_MAX=40;
-let _searchHits=[],_searchTimer=null;
+let _searchHits=[],_searchTimer=null,_searchBuilt=false;
 
 // Where a hit lives, for the "which part of the UI" label. Nearest enclosing
 // <details> summaries and panel headings, outermost first.
@@ -14316,12 +14633,17 @@ function _searchVisible(el){
   return !!(el.offsetParent||el.getClientRects().length);}
 
 // Build lazily-built panels first so search can find them. Rendering only;
-// none writes cfg.
+// none writes cfg or asks the Pi for anything. 30.35: also the Changes log,
+// Performance and Text transform, and once per visit to the box rather than
+// on every keystroke. Usage / Training are searched once opened: their
+// renders fetch.
 function _searchMaterialise(){
-  if(typeof cfg==='undefined'||!cfg)return;
+  if(typeof cfg==='undefined'||!cfg||_searchBuilt)return;
+  _searchBuilt=true;
   for(const fn of ['render','renderExp','renderSets','renderClips',
                    'renderNoteTable','renderWinmode','renderOsTab',
-                   'renderMapTable','renderDevices']){
+                   'renderMapTable','renderDevices','renderChangelog',
+                   'renderPerf','txInit']){
     try{if(typeof window[fn]==='function')window[fn]();}catch(_){}}
   try{if(typeof renderDynTable==='function')renderDynTable(normDynView());}
   catch(_){}}
@@ -14341,11 +14663,14 @@ function uiSearchRun(q){
       hit:hay.slice(i,i+needle.length),
       post:hay.slice(i+needle.length,to)+(to<hay.length?'…':''),
       path:_searchPath(el),kind:label});};
-  const all=document.querySelectorAll('body *');
+  const all=document.querySelectorAll('body *'),tips=[];
   for(const el of all){
     if(hits.length>=SEARCH_MAX)break;
     if(_SEARCH_SKIP.has(el.tagName))continue;
     if(el.closest('#uisearchwrap'))continue;      // never search the box itself
+    // 30.35: tooltips too, listed after every on-screen text match
+    if(el.title&&tips.length<SEARCH_MAX&&el.title.toLowerCase().includes(needle))
+      tips.push(el);
     if(el.tagName==='INPUT'||el.tagName==='TEXTAREA'){
       if(el.type==='password')continue;
       push(el,el.value||'','value');
@@ -14362,7 +14687,15 @@ function uiSearchRun(q){
       if(n.nodeType===3)own+=n.nodeValue;
     own=own.replace(/\s+/g,' ').trim();
     if(own)push(el,own,'text');}
+  for(const el of tips){if(hits.length>=SEARCH_MAX)break;
+    push(el,el.title.replace(/\s+/g,' '),'tooltip');}
   return hits;}
+
+// 30.35: the top-level tab (page-<t>) a hit sits in, when it is not the one
+// showing.
+function _searchHiddenTab(el){
+  const pg=el.closest&&el.closest('[id^="page-"]');
+  return pg&&pg.style.display==='none'?pg.id.slice(5):null;}
 
 // 29.20 (2026-10-08): keep the drop inside the window when the box is near
 // the left edge.
@@ -14394,13 +14727,28 @@ function _uiSearchRender(hits,q){
     row.onmouseleave=()=>row.style.background='';
     row.onclick=()=>uiSearchGo(+row.dataset.i);});}
 
-function uiSearchGo(i){
+function uiSearchGo(i,switched){
   const h=_searchHits[i];if(!h||!h.el)return;
+  // 30.35: a hit in another tab switches to it. The switch re-renders that
+  // tab, so the hit is found again there by its text and place.
+  const tab=_searchHiddenTab(h.el);
+  if(tab&&!switched&&typeof switchTab==='function'){
+    $('uisearchdrop').style.display='none';
+    switchTab(tab);
+    setTimeout(()=>{
+      if(!h.el.isConnected){
+        const again=uiSearchRun($('uisearch').value).find(x=>x.path===h.path
+          &&x.kind===h.kind&&x.pre+x.hit+x.post===h.pre+h.hit+h.post);
+        if(again)h.el=again.el;}
+      _searchHits=[h];uiSearchGo(0,true);},80);
+    return;}
   // Open every collapsed ancestor first — the usual reason you could not find
-  // this yourself is that one of them was shut.
+  // this yourself is that one of them was shut. Tabs are switched above,
+  // never unhidden here.
   for(let n=h.el;n&&n!==document.body;n=n.parentElement){
     if(n.tagName==='DETAILS'&&!n.open)n.open=true;
-    if(n.style&&n.style.display==='none')n.style.display='';}
+    if(n.style&&n.style.display==='none'&&!/^page-/.test(n.id||''))
+      n.style.display='';}
   $('uisearchdrop').style.display='none';
   const el=h.el;
   if(!_searchVisible(el)){
@@ -14465,7 +14813,7 @@ function initUiSearch(){
   // Debounced: the scan walks every element, and re-running it on each
   // keystroke of a long word is wasted work on a slow machine.
   box.oninput=()=>{clearTimeout(_searchTimer);_searchTimer=setTimeout(run,140);};
-  box.onfocus=()=>{if(box.value.trim())run();};
+  box.onfocus=()=>{_searchBuilt=false;if(box.value.trim())run();};
   box.onkeydown=e=>{
     if(e.key==='Escape'){box.value='';uiSearchRender([],'');box.blur();}
     else if(e.key==='Enter'){e.preventDefault();
