@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.34.7</title>
+<title>HID Config 30.35.4</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -84,6 +84,12 @@ input:focus-visible,textarea:focus-visible,.dockgrip:focus-visible{
 /* 20.2: the top bar is sticky (in flow, so wrapping needs no layout fix). */
 /* 29.27: pinned to the bar's top-right corner; the bar reserves its width and
    is at least as tall (initTopbarSync). Rejoins the row on narrow windows. */
+/* 30.34.8: the debug monitor's Stop is grey while nothing is recording
+   (#evon carries .rec while it is), whichever path started or stopped it. */
+/* 30.36: Expansions' Used / total-saved column, folded */
+#exptable.exptotfold td.eused{display:none}
+#exptable.exptotfold tr.hdr td:nth-child(5) b{display:none}
+#debugmon:not(:has(#evon.rec)) #evoff{opacity:.45;filter:grayscale(1)}
 #topright{position:absolute;top:.35rem;right:0;display:flex;flex-direction:column;
   align-items:flex-end;gap:.2rem;max-width:18rem}
 #topbar.topbar{padding-right:18.5rem}   /* id: the .topbar rule below sets padding */
@@ -720,7 +726,7 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
        shortcut being learned. -->
   <div id="topright">
     <span id="uisearchwrap" style="position:relative;display:inline-block">
-      <input type="search" id="uisearch" placeholder="🔎 Search this page…" autocomplete="off"
+      <input type="search" id="uisearch" placeholder="🔎 Search…" autocomplete="off"
         style="width:13rem" title="Find anything in the UI — settings, mappings, triggers, macro names. Enter jumps to the first match; Esc closes.">
       <div id="uisearchdrop" style="display:none;position:absolute;top:100%;right:0;z-index:60;
         min-width:min(26rem,calc(100vw - 16px));max-width:min(34rem,calc(100vw - 16px));max-height:60vh;overflow:auto;margin-top:.2rem;
@@ -1457,7 +1463,7 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
       font-size:.8rem" class="muted">click here, then ● Record</div>
     <label style="margin-top:.5rem">Steps <span class="muted">(edit freely -- this is what plays and what is saved)</span>
       <button class="txmini" style="font-size:.7rem" onclick="event.preventDefault();frPop($('mrectext'))" title="Find and replace in these steps">🔍</button></label>
-    <textarea id="mrectext" class="macrobox" rows="5" style="width:100%;box-sizing:border-box;font-family:ui-monospace,monospace"></textarea>
+    <textarea id="mrectext" aria-label="Macro steps (what plays and what is saved)" class="macrobox" rows="5" style="width:100%;box-sizing:border-box;font-family:ui-monospace,monospace"></textarea>
     <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;font-size:.8rem;margin:.4rem 0">
       <label title="Waits divide by this: 2 plays twice as fast">Speed <input id="mrecspeed" type="number" min="0.1" max="10" step="0.1" value="1" style="width:4rem">×</label>
       <button id="mrecplay" class="txmini">▶ Play in the tester</button>
@@ -1603,7 +1609,7 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
           <code>a</code> am/pm (a, p, am, pm, a.m.), <code>h</code> the letter h as in 1440h,
           and <code>:</code> <code>.</code> or a space as themselves.</span>
         <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-start;margin-top:.3rem">
-          <textarea id="durforms" rows="7" style="width:8rem;font-family:ui-monospace,monospace;font-size:.8rem"></textarea>
+          <textarea id="durforms" aria-label="Time forms a duration may be written in, one per line" rows="7" style="width:8rem;font-family:ui-monospace,monospace;font-size:.8rem"></textarea>
           <div style="font-size:.78rem">
             <label style="margin:0">Between the two times
               <input id="durseps" style="width:14rem" title="comma-separated: -, to, until …"></label>
@@ -1967,6 +1973,35 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.35.4',items:[
+   {t:'Layouts: ＋ Four-way toggle (a press with ▲ ▼ ◀ ▶ around it)'},
+   {t:'Layouts: ＋ Eight-way toggle, with diagonals'},
+   {t:'Layouts: Sends — change the key code a selected key stands for'}]},
+ {v:'30.35.3',items:[
+   {t:'Floating window: an abbreviated Text Transform (pinned transforms, undo, copy)'},
+   {t:'Floating window: sections side by side or stacked'},
+   {t:'Floating window: ⧉ opens a section in its own window'}]},
+ {v:'30.35.2',items:[
+   {t:'Floating window: a HID Note box, and sections you can drag into order'},
+   {t:'Floating window: Copy & Paste slots kept in this browser (click to copy)'},
+   {t:'Floating window: ✎ note on each shortcut card'}]},
+ {v:'30.35.1',items:[
+   {t:'Expansions: Used shows the total time saved, and folds away',k:'exptable'},
+   {t:'Typing into an expansion again after ⏹ adds to its time instead of averaging',k:'exptable'},
+   {t:'“2026-12-03 - 2026-12-04 business days” types the count after it',k:'exptable'}]},
+ {v:'30.35',items:[
+   {t:'🎯 Capture in the ✎ Layout palette: the device’s keys reach this page, not the computer (on by default, only while the page has focus)',k:'devcards'},
+   {t:'Undefined key (e.g. Fn) in Add element — drawn, never mappable',k:'devcards'},
+   {t:'Wireframe legend: arrows no longer cross, “gest” explained on hover, the centre named correctly',k:'legend'}]},
+ {v:'30.34.9',items:[
+   {t:'An expansion you have just written survives Save to device and switching tabs',k:'exptable'},
+   {t:'The estimate fills in right after ⏹ on a new expansion',k:'exptable'},
+   {t:'“Search” (was “Search this page”) lists the tab you are on first',k:'uisearch'}]},
+ {v:'30.34.8',items:[
+   {t:'Clicking a mouse-button layer key (SOAI “8”, E9 “4”) draws its lines again',k:'devcards'},
+   {t:'A duration typed with ＋ on an expansion you have just written is no longer 0ms',k:'exptable'},
+   {t:'A long HID Note no longer grows over Save to device',k:'qnote'},
+   {t:'The debug monitor’s Stop is grey while nothing is recording',k:'evoff'}]},
  {v:'30.34.7',items:[
    {t:'Copy to Pi1 (Ctrl+Opt+Cmd+V) takes up to 1 MB, was 40 KB',k:'frommac'},
    {t:'The 📋 in the floating window waits up to 3 minutes for a big text, not 20 seconds',k:'focuschip'},
@@ -3279,7 +3314,7 @@ function updateCurProf(){
 function pfResult(text){
   // 30.2: an ack only. It used to fall through to the profile-list branch
   // below and replace the profile list with "MWTEST sent".
-  if(/^(MWTEST|TYPETEST) sent$/.test(text))return;
+  if(/^(MWTEST|TYPETEST|MACROTEST|CAPTURE) sent$/.test(text))return;   // 30.35: + CAPTURE
   if(text.startsWith('BACKUPS')){renderBackups(text.split('\n').slice(1));return;}
   if(text.startsWith('NOTE ')){qnoteDone(text);return;}                   // 29.2.2
   if(rmResult(text))return;                                               // 29.29
@@ -3703,7 +3738,7 @@ function renderEngineStatus(st){
       if(!(st.nodes||[]).some(n=>n.device===d.id)&&d.mac&&btStat[d.mac])
         out+=`⚠ ${d.name}: Bluetooth-connected but the engine claimed no nodes for it — check its Pin ("${d.pin}") against the node names above\n`;}}
   p.textContent=out;}
-$('expread').onclick=()=>getFile(1);
+$('expread').onclick=()=>{window._expDiscard=true;getFile(1);};
 // 22.7: one handler, both buttons. The second lives at the END of the list;
 // binding the same function rather than duplicating it means they cannot drift.
 {const saveExp=()=>{collectExp();putFile(1,exps);};
@@ -5270,6 +5305,9 @@ function renderLayoutKbd(d,w){
       +(_p2b?`<span class="chip" title="Baseline: this key acts as mouse button ${_p2b} (${esc(btnLabel(_p2b))}) and follows that button's mappings on every layer">≡btn ${_p2b}</span>`
             :(custChip||gestChip))
       +chordChip+(_p2b?elLayerBadge('btn',_p2b,d.id):elLayerBadge('key',eff.canon,d.id));
+    // 30.36: "gest" explained where it is shown.
+    if(_gest)el.title='gest = a gesture key: the E9 sends this arrow or space from its second (keyboard) node'
+      +(_gest.macro?`; on layer ${layer} it runs ${macroLabel(_gest.macro)}`:'; with nothing bound on this layer it types the key itself');
     if(editing)bindEditKey(el,d,idx);
     else{
       el.onmousedown=e=>{if(e.shiftKey||e.altKey)e.preventDefault();};
@@ -5479,6 +5517,31 @@ function renderGroupsCard(c){
     toast((cb.checked?'enabled':'disabled')+' group "'+n+'" — ⬆ Save to device to apply');});
   card.querySelectorAll('[data-geye]').forEach(a=>a.onclick=()=>{
     const n=a.dataset.geye;groupOn[n]=groupOn[n]===false;render();});}
+/* 30.36: a four-way (or eight-way) toggle -- a centre key you press, with
+   small direction keys around it. Each is an ordinary key element, so it maps
+   like any other; the codes are a starting guess (arrows, Enter, keypad
+   diagonals) to correct with Sends or Capture. Placed below everything. */
+function toggleClusterAdd(lay,eight){
+  const maxy=lay.keys.length?Math.max(...lay.keys.map(k=>k.y+(k.h||1))):0;
+  const y0=Math.round(maxy*4)/4+0.25,s=0.6,c=0.9,x0=0.25;
+  const cx=x0+s,cy=y0+s;                     // centre key's top-left
+  const at=(dx,dy)=>({x:cx+dx*(c+s)/2+(c-s)/2,y:cy+dy*(c+s)/2+(c-s)/2});
+  const add=[{u:0x28,x:cx,y:cy,w:c,h:c,label:'●'},
+    Object.assign({u:0x52,w:s,h:s,label:'▲'},at(0,-1)),
+    Object.assign({u:0x51,w:s,h:s,label:'▼'},at(0,1)),
+    Object.assign({u:0x50,w:s,h:s,label:'◀'},at(-1,0)),
+    Object.assign({u:0x4F,w:s,h:s,label:'▶'},at(1,0))];
+  if(eight)add.push(Object.assign({u:0x5F,w:s,h:s,label:'◤'},at(-1,-1)),
+    Object.assign({u:0x61,w:s,h:s,label:'◥'},at(1,-1)),
+    Object.assign({u:0x59,w:s,h:s,label:'◣'},at(-1,1)),
+    Object.assign({u:0x5B,w:s,h:s,label:'◢'},at(1,1)));
+  for(const k of add){k.x=Math.round(k.x*20)/20;k.y=Math.round(k.y*20)/20;}
+  const dup=add.filter(a=>lay.keys.some(k=>k.u===a.u));
+  lay.keys.push(...add);
+  toast((eight?'eight':'four')+'-way toggle added'+(dup.length
+    ?' — '+dup.map(k=>KEYS[k.u]||k.u).join(', ')+' already on this wireframe: select each and set Sends to what your toggle sends'
+    :' — select a direction and set Sends if your toggle sends something else')+'; ✎ Layout to save');
+  return add;}
 function addTrackpadCluster(lay){
   const maxy=lay.keys.length?Math.max(...lay.keys.map(k=>k.y)):0;
   const y=Math.round((maxy+1.3)*4)/4;
@@ -5587,13 +5650,35 @@ function bindEditKey(el,d,idx){
       render();};
     window.addEventListener('pointermove',move);
     window.addEventListener('pointerup',up);};}
+/* 30.35: Capture while the layout editor is open. The engine holds the
+   device's output only for a few seconds per request (CAPTURE_MAX_MS), so
+   this renews every 1.5 s while it should hold and simply stops asking
+   otherwise -- the Pi then lets go by itself, which is what keeps a closed or
+   crashed page from leaving the keyboard dead. Paused while a text box has
+   focus, so typing a label still works. */
+let _capOn=true,_capSent=null;
+function captureWanted(){
+  const a=document.activeElement;
+  return !!(editDev&&_capOn&&device&&document.hasFocus()
+    &&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'));}
+function captureTick(){
+  try{
+    if(captureWanted()){
+      if(_capSent&&_capSent!==editDev)pfCmd('capture '+_capSent+' 0');
+      pfCmd('capture '+editDev+' 3000');_capSent=editDev;}
+    else if(_capSent){pfCmd('capture '+_capSent+' 0');_capSent=null;}
+  }catch(_){}}
+setInterval(captureTick,1500);
+window.addEventListener('blur',captureTick);
+document.addEventListener('focusin',captureTick);
+document.addEventListener('focusout',()=>setTimeout(captureTick,0));
 // 23.5: the layout as it was when ✎ Layout was pressed, for Cancel.
 let _wfSnap=null;
 
 function toggleEdit(id){
   editMulti.clear();_lcap=null;_typeAddRow=null;   // 29.18
   if(editDev===id){
-    editDev=null;editSel=null;_wfSnap=null;
+    editDev=null;editSel=null;_wfSnap=null;captureTick();   // 30.35
     if(device)putFile(2,layouts||{});
     else toast('layout kept locally — connect to save on the Pi',true);
     render();return;}
@@ -5603,7 +5688,7 @@ function toggleEdit(id){
                                            // JSON, so drags do not edit
                                            // the snapshot.
   _wfSnap=JSON.stringify(layouts[id]);
-  editDev=id;editSel=null;render();}
+  editDev=id;editSel=null;render();captureTick();}
 
 function cancelEdit(){
   if(!editDev)return;
@@ -5613,6 +5698,7 @@ function cancelEdit(){
     catch(_){}}                            // a corrupt snapshot must not trap you in the editor
   editMulti.clear();
   editDev=null;editSel=null;_wfSnap=null;
+  captureTick();                            // 30.35: let go of the device
   // Nothing is sent to the Pi: Cancel means the device never hears about it.
   render();
   toast('layout changes discarded');}
@@ -5772,6 +5858,9 @@ function renderPalette(){
   (¼-unit snap; drag above the top to push the rest down) · click to select ·
   <b>drag on empty space</b> to marquee-select · shift-click to extend ·
   <b>Delete</b> removes the selection${editMulti.size?` · <b>${editMulti.size} selected</b>`:''}</div>
+  <label style="display:flex;align-items:center;gap:.35rem;margin:0 0 .4rem"
+    title="While this page has focus, this device's keys and buttons reach the page (to add, find or try them) and not the computer. Typing in a text box here still goes through. The Pi lets go by itself within seconds if the page stops asking -- closed, crashed or in the background.">
+    <input type="checkbox" id="palcap" ${_capOn?'checked':''}> 🎯 Capture: keys reach this page, not the computer</label>
   <label>Add element</label>
   <div style="display:flex;gap:.4rem">
     <select id="palkind" style="flex:1">
@@ -5780,13 +5869,17 @@ function renderPalette(){
       <option value="wheel">Scroll wheel</option>
       <option value="wup">Scroll up (assignable)</option>
       <option value="wdn">Scroll down (assignable)</option>
-      <option value="stepper">Stepper</option></select></div>
+      <option value="stepper">Stepper</option>
+      <option value="undef">Undefined key (e.g. Fn — sends nothing)</option></select></div>
   <div id="palvalwrap" style="margin-top:.3rem"></div>
   <div style="display:flex;gap:.4rem;margin-top:.3rem">
     <label style="flex:1;margin:0">W<input type="number" id="palw" value="${_palWH.w}" step="0.05" min="0.25"></label>
     <label style="flex:1;margin:0">H<input type="number" id="palh" value="${_palWH.h}" step="0.05" min="0.25"></label></div>
   <button id="paladd" class="primary" style="margin-top:.4rem;width:100%">＋ Add element</button>
   <button id="paltp" style="margin-top:.35rem;width:100%">＋ Trackpad cluster</button>
+  <div style="display:flex;gap:.4rem;margin-top:.35rem">
+    <button id="paltog4" style="flex:1" title="A key you press, with small up / down / left / right keys around it. Starts as the arrows and Enter; select one and change Sends to match your device, or Capture to find out what it sends.">＋ Four-way toggle</button>
+    <button id="paltog8" style="flex:1" title="The four-way toggle plus the diagonals (keypad 7, 9, 1, 3 to start with).">＋ Eight-way toggle</button></div>
   ${fintieFrowKeys(lay)?`<button id="palfintie" style="margin-top:.35rem;width:100%"
     title="Replace the function row (Esc–F12) with three short rows -- what each key sends in For Win, For Android and For iOS mode. A key that is the same in every mode is one key spanning them.">＋ Fintie mode rows (Win / Android / iOS)</button>`:''}
   <hr><label>Build by pressing keys</label>
@@ -5798,7 +5891,9 @@ function renderPalette(){
      <label style="flex:1;margin:0">↻°<input type="number" id="palmr" value="${same(k=>k.rot||0)??''}" placeholder="mixed" step="15"></label></div>
    <button id="palmdel" style="margin-top:.4rem;width:100%">🗑 Remove ${selAll.length} elements</button>`
   :selk?`<hr><b>Selected:</b> ${esc(selLabel)} <span class="muted">(${selKind})</span>
-   ${selk.u!=null?`<div class="muted" style="font-size:.72rem;margin-top:.15rem">${esc(keyIdentity(selk.u))}</div>`:''}
+   ${selk.u!=null?`<div class="muted" style="font-size:.72rem;margin-top:.15rem">${esc(keyIdentity(selk.u))}</div>
+   <label style="margin-top:.3rem" title="The key code this element stands for on the device. Change it when the hardware sends something else; its mapping is the mapping of that code.">Sends</label>
+   <select id="palsu" style="width:100%">${keyOptsHtml}</select>`:''}
    <div style="display:flex;gap:.4rem;margin-top:.3rem">
      <label style="flex:1;margin:0">W<input type="number" id="palsw" value="${selk.w||1}" step="0.25" min="0.5"></label>
      <label style="flex:1;margin:0">H<input type="number" id="palsh" value="${selk.h||1}" step="0.25" min="0.5"></label>
@@ -5838,9 +5933,11 @@ function renderPalette(){
   p.style.display='block';
   const valRefresh=()=>{const kind=$('palkind').value;
     $('palvalwrap').innerHTML=kind==='key'?`<select id="palkey" style="width:100%">${keyOptsHtml}</select>`:
+      kind==='undef'?`<input type="text" id="palundef" placeholder="label, e.g. Fn" value="Fn" style="width:100%">`:
       kind==='btn'?`<div style="display:flex;gap:.4rem"><select id="palbtn" style="flex:1">${Array.from({length:15},(_,i)=>`<option value="${i+1}">${esc(btnLabel(i+1))}</option>`).join('')}</select><input type="text" id="pallbl" placeholder="label" style="width:70px"></div>`:
       '';};
   $('palkind').onchange=valRefresh;valRefresh();
+  $('palcap').onchange=e=>{_capOn=e.target.checked;captureTick();};
   // 29.20.1: the size for new elements survives a re-render (every
   // captured key re-renders the palette, which reset it to 1 x 1).
   $('palw').onchange=()=>{_palWH.w=+$('palw').value||1;};
@@ -5858,8 +5955,16 @@ function renderPalette(){
     else if(kind==='wdn'){base.btn=21;base.label='▼ Scroll';}
     else if(kind==='wheel')base.wheel=1;
     else if(kind==='stepper')base.stepper=1;
+    // 30.35: a key on the device that sends the computer nothing (Fn): drawn
+    // with its label so the wireframe matches the hardware, never mappable --
+    // the same element Capture in order makes for a key that sent nothing.
+    else if(kind==='undef'){base.note=1;base.ghost=1;
+      base.label=($('palundef').value||'').trim()||'Fn';
+      base.title=base.label+': sends nothing the computer sees, so it cannot be remapped here';}
     lay.keys.push(base);editSel=lay.keys.length-1;render();};
   $('paltp').onclick=()=>{addTrackpadCluster(lay);render();};
+  $('paltog4').onclick=()=>{toggleClusterAdd(lay,false);editSel=lay.keys.length-1;render();};
+  $('paltog8').onclick=()=>{toggleClusterAdd(lay,true);editSel=lay.keys.length-1;render();};
   if($('palfintie'))$('palfintie').onclick=()=>{
     const dup=fintieDupes(lay);
     if(!confirm('Replace '+(d.name||d.id)+'\'s function row (Esc–F12) with three rows: '
@@ -5882,6 +5987,12 @@ function renderPalette(){
     $('palsw').onchange=()=>{selk.w=+$('palsw').value||1;render();};
     $('palsh').onchange=()=>{selk.h=+$('palsh').value||1;render();};
     $('palsr').onchange=()=>{selk.rot=+$('palsr').value||0;render();};
+    // 30.36: what the element stands for on the device
+    if($('palsu')){$('palsu').value=String(selk.u);
+      $('palsu').onchange=()=>{const u=+$('palsu').value;
+        if(lay.keys.some(k=>k!==selk&&k.u===u))
+          toast((MODS[u]||KEYS[u]||u)+' is already on this wireframe — both now show one mapping',true);
+        selk.u=u;render();};}
     // 29.20.1: rename any element (Josh, 13:10: "we get "Lalt+D", then
     // next it's going to need to be able to be renamed to "Home"").
     // Drawing only: the label is in the layout, not the mapping.
@@ -8996,7 +9107,10 @@ function focusInfo(id,counts){
   // 30.34: no set has it -- the Pi's usage description, if any
   const ud=!d&&typeof usageData!=='undefined'&&usageData&&(usageData.describe||{})[id];
   return {id,app:(d&&d.app)||'',sec:sec?sec[1]:'',st,
-    text:d?d.text.replace(/^[^—]{1,40}—\s*/,''):ud?String(ud):'',trained:((cfg&&cfg.kbd_train)||[]).includes(id)};}
+    text:d?d.text.replace(/^[^—]{1,40}—\s*/,''):ud?String(ud):'',trained:((cfg&&cfg.kbd_train)||[]).includes(id),
+    // 30.36: his own note on it (the Usage tab's "Does what"), editable from
+    // the floating window
+    note:((cfg&&cfg.usage_notes)||{})[id]||''};}
 /* 30.34: what a shortcut does needs the shortcut sets, which load on their
    own read. The chip and the floating window ask for them (once), and the
    CORPUS handler redraws both when they land. */
@@ -9233,8 +9347,14 @@ async function focusFloat(){
     if(focusWin&&why)toast('floating window opened as a normal window (stays on top only in Edge/Chrome 116+: '+why+')');}
   if(!focusWin){toast('the browser would not open a window — allow pop-ups for this page',true);return;}
   focusWin.document.title='Focus';
-  focusWin.addEventListener('pagehide',()=>{focusWin=null;renderFocusChip();});
-  focusWin.document.addEventListener('click',e=>{const b=e.target.closest('[data-ff]');if(!b)return;
+  focusWin.addEventListener('pagehide',()=>{focusWin=null;ffPopCloseAll();renderFocusChip();});
+  ffWinBind(focusWin);
+  focusNeedsCorpus();
+  renderFocusFloat();renderFocusChip();focusMacPeek();}
+// 30.36: the listeners a floating window needs -- the main one, and any
+// section popped out into its own window.
+function ffWinBind(win){
+  win.document.addEventListener('click',e=>{const b=e.target.closest('[data-ff]');if(!b)return;
     const i=+b.dataset.i;
     if(b.dataset.ff==='rm')focusRemove(i);
     else if(b.dataset.ff==='pick'){window.focus();focusPick(i);}
@@ -9242,13 +9362,12 @@ async function focusFloat(){
     else if(b.dataset.ff==='frommac')focusCopyFromMac();
     else if(b.dataset.ff==='take')focusSet(b.dataset.id,'add');});
   // 30.34: a folded "Learning next" app stays folded (this browser only)
-  focusWin.document.addEventListener('toggle',e=>{const s=e.target.closest&&e.target.closest('[data-ffapp]');if(!s)return;
+  win.document.addEventListener('toggle',e=>{const s=e.target.closest&&e.target.closest('[data-ffapp]');if(!s)return;
     const shut=ffShut(),a=s.dataset.ffapp;if(s.open)shut.delete(a);else shut.add(a);
     try{localStorage.setItem('hc.ffshut',JSON.stringify([...shut]));}catch(_){}},true);
-  focusWin.document.addEventListener('mouseover',e=>{if(e.target.closest&&e.target.closest('[data-ff="frommac"]'))focusMacPeek();});
-  focusDragBind(focusWin.document);
-  focusNeedsCorpus();
-  renderFocusFloat();renderFocusChip();focusMacPeek();}
+  win.document.addEventListener('mouseover',e=>{if(e.target.closest&&e.target.closest('[data-ff="frommac"]'))focusMacPeek();});
+  focusDragBind(win.document);
+  ffBind(win.document);}
 /* 30.34: below the focus cards, per app, the first three chosen shortcuts
    not yet learned and not already in focus, in training order. Each app is
    a section that folds; which are folded is this browser's (hc.ffshut). */
@@ -9264,6 +9383,13 @@ function focusNextByApp(counts){
 function ffShut(){try{return new Set(JSON.parse(localStorage.getItem('hc.ffshut')||'[]'));}catch(_){return new Set();}}
 function renderFocusFloat(flash){
   if(!focusWin||focusWin.closed)return;
+  // 30.36: never redraw under a box being typed in (it would wipe it); the
+  // blur that ends the typing redraws.
+  const _ae=focusWin.document.activeElement;
+  if(_ae&&_ae.tagName==='TEXTAREA'){focusWin._ffPending=true;return;}
+  for(const[k,w]of Object.entries(ffPop)){
+    const a=w.closed?null:w.document.activeElement;
+    if(a&&a.tagName==='TEXTAREA'){focusWin._ffPending=true;return;}}
   // 29.24.2 (2026-10-09): the window uses Canvas/CanvasText with
   // color-scheme set.
   const hi=getComputedStyle(document.documentElement).getPropertyValue('--hi').trim()||'#2563eb';
@@ -9272,7 +9398,7 @@ function renderFocusFloat(flash){
   d.documentElement.style.colorScheme='light dark';
   d.body.style.cssText=`margin:0;padding:.4rem .5rem;font:14px system-ui,sans-serif;background:${flash?'rgba(34,197,94,.35)':'Canvas'};color:CanvasText;transition:background .4s`;
   // 30.16: one card per shortcut; ⠿ drags it up or down (focusDragBind)
-  d.body.innerHTML=(!ids.length?'<p style="margin:.2rem 0">Nothing chosen to practise yet.</p>':
+  const focusHTML=(!ids.length?'<p style="margin:.2rem 0">Nothing chosen to practise yet.</p>':
     ids.map((id,i)=>{const f=focusInfo(id,counts),n=focusUsed[id]||0;return `
     <div class="fcard" data-i="${i}" style="display:flex;gap:.4rem;align-items:flex-start;padding:.3rem .2rem;border-bottom:1px solid rgba(128,128,128,.35)">
       <span class="fgrip" data-i="${i}" title="drag to reorder" style="cursor:grab;user-select:none;opacity:.6;padding:.1rem .15rem;touch-action:none">⠿</span>
@@ -9280,16 +9406,182 @@ function renderFocusFloat(flash){
         <div style="font-size:.7rem;opacity:.7">${f.app?esc(f.app):''}${f.sec?' · '+esc(f.sec):''}</div>
         <div style="font:600 ${i?'1.05rem':'1.35rem'} ui-monospace,monospace">${esc(id)}</div>
         <div style="font-size:.82rem">${esc(f.text)}</div>
+        ${focusWin&&focusWin._ffNoteId===id
+          ?`<textarea data-ffnoteid="${esc(id)}" rows="2" placeholder="your own note on what it does — Enter saves, Esc cancels"
+              style="width:100%;box-sizing:border-box;font-size:.8rem;background:Canvas;color:CanvasText">${esc(f.note)}</textarea>`
+          :(f.note?`<div style="font-size:.8rem;font-style:italic">✎ ${esc(f.note)}</div>`:'')}
         <div style="font-size:.7rem;opacity:.75">${f.st.per}/wk of ${f.st.t} · ${esc(f.st.s)}${n?` · <b style="color:${hi}">used ✓${n}</b> now`:''}</div></div>
       <span style="display:flex;flex-direction:column;gap:.2rem">
         <button data-ff="pick" data-i="${i}" title="choose another in the main window">change…</button>
+        <button data-ffnote="${esc(id)}" title="add or edit your own note on what this does (saved with the profile)">✎ note</button>
         <button data-ff="rm" data-i="${i}" title="remove from focus">✕</button></span></div>`;}).join(''))
     +'<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap"><button data-ff="add" title="add a shortcut to focus on">＋ add</button>'
     +`<button data-ff="frommac" title="Copy the text sent  (Copy to Pi1) to this computer's clipboard${_ffMacPrev?' — starts: '+esc(_ffMacPrev):''}">📋${
       _ffMacPrev===null?'':` <span style="font-size:.72rem;opacity:.85">${_ffMacPrev?esc(_ffMacPrev):'(nothing sent)'}</span>`}</button>`
     +`<span style="font-size:.72rem;opacity:.8">${esc(_ffMacMsg)}</span></div>`
     +focusNextHTML(counts);
+  // 30.36: sections, in the order he dragged them into (this browser).
+  const parts={note:ffNoteHTML(),focus:focusHTML,clip:ffClipHTML(),tx:ffTxHTML()};
+  const row=ffLayout()==='row';
+  const here=ffOrder().filter(k=>!ffPop[k]||ffPop[k].closed);
+  d.body.innerHTML=`<div style="display:flex;justify-content:flex-end;font-size:.7rem;opacity:.75">
+      <a href="#" data-fflay="1" title="sections ${row?'stacked (up/down)':'side by side (left/right)'}" style="color:inherit">${row?'⇅ stack':'⇄ side by side'}</a></div>
+    <div style="display:flex;flex-direction:${row?'row':'column'};gap:.5rem;align-items:flex-start;flex-wrap:${row?'nowrap':'wrap'}">
+    ${here.map(k=>ffSection(k,parts[k],row)).join('')}</div>`;
+  for(const[k,w]of Object.entries(ffPop)){
+    if(w.closed){delete ffPop[k];continue;}
+    w.document.body.style.cssText=d.body.style.cssText.replace(/background:[^;]+/,'background:Canvas');
+    w.document.body.innerHTML=ffSection(k,parts[k],false,true);}
   if(flash)setTimeout(()=>renderFocusFloat(false),700);}
+/* 30.36: the floating window in sections -- the HID Note box, the
+   shortcuts being learned, and Copy & Paste slots kept in this browser only.
+   ⠿ on a section's title drags it up or down (hc.ffsec). */
+const FF_SECS={note:'✎ HID Note',focus:'⌨ Learning',clip:'📋 Copy & Paste (this browser only)',tx:'✂ Text Transform'};
+function ffOrder(){
+  let o=[];try{o=JSON.parse(localStorage.getItem('hc.ffsec')||'[]');}catch(_){}
+  o=o.filter(k=>FF_SECS[k]);
+  for(const k of ['note','focus','clip','tx'])if(!o.includes(k))o.push(k);
+  return o;}
+function ffLayout(){try{return localStorage.getItem('hc.fflay')||'col';}catch(_){return 'col';}}
+function ffSection(k,inner,row,popped){
+  return `<section class="ffsec" data-sec="${k}" style="margin-bottom:.4rem;${row?'flex:1 1 0;min-width:12rem':'width:100%'}">
+    <div style="display:flex;gap:.3rem;align-items:center;font-size:.72rem;opacity:.75">
+      ${popped?'':`<span class="fsgrip" data-sec="${k}" title="drag to move this section" style="cursor:grab;user-select:none;touch-action:none">⠿</span>`}${FF_SECS[k]}
+      <a href="#" data-ffpop="${k}" title="${popped?'put this section back in the floating window':'open this section in its own window'}" style="margin-left:auto;color:inherit;text-decoration:none">${popped?'⤓ back':'⧉'}</a></div>
+    ${inner}</section>`;}
+/* 30.36: a section in its own window. ffPop maps section -> window; the main
+   floating window leaves popped sections out, and one renderFocusFloat
+   draws them all. Closing a popped window puts its section back. */
+const ffPop={};
+function ffPopOut(k){
+  if(ffPop[k]&&!ffPop[k].closed){ffPop[k].focus();return;}
+  let w=null;
+  try{w=window.open('','hidff_'+k,'popup,width=340,height=260');}catch(_){}
+  if(!w){toast('the browser would not open a window — allow pop-ups for this page',true);return;}
+  w.document.title=FF_SECS[k];w.document.documentElement.style.colorScheme='light dark';
+  ffPop[k]=w;
+  if(!w._ffwin){w._ffwin=1;ffWinBind(w);
+    w.addEventListener('pagehide',()=>{delete ffPop[k];setTimeout(()=>renderFocusFloat(),0);});}
+  renderFocusFloat();}
+function ffPopIn(k){const w=ffPop[k];delete ffPop[k];try{if(w&&!w.closed)w.close();}catch(_){}renderFocusFloat();}
+function ffPopCloseAll(){for(const k of Object.keys(ffPop)){try{ffPop[k].close();}catch(_){}delete ffPop[k];}}
+/* 30.36: Text Transform, abbreviated -- one box; a pinned transform's
+   button replaces the box's text with its result (↶ puts the last one back).
+   The full tool, with panes and chains, is the Text Transform tab. */
+function ffTxHTML(){
+  let v='';try{v=localStorage.getItem('hc.fftx')||'';}catch(_){}
+  let L=[];try{L=txAll();}catch(_){}
+  const pins=L.filter(x=>x.primary),rest=L.filter(x=>!x.primary);
+  return `<textarea id="fftx" rows="3" placeholder="paste text, then pick a transform"
+      style="width:100%;box-sizing:border-box;font:.8rem ui-monospace,monospace;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(v)}</textarea>
+    <div style="display:flex;flex-wrap:wrap;gap:.2rem;margin-top:.15rem">
+      ${pins.map(x=>`<button data-fftx="${esc(x.id)}" style="font-size:.72rem" title="${esc(txDesc(x.id).split('\n')[0])}">${esc(x.label)}</button>`).join('')}
+      ${rest.length?`<select data-fftxsel style="font-size:.72rem"><option value="">more…</option>${rest.map(x=>`<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select>`:''}
+      <button data-fftxundo title="put back the text before the last transform" style="font-size:.72rem">↶</button>
+      <button data-fftxcopy title="copy the box" style="font-size:.72rem">📋</button></div>`;}
+function ffTxRun(doc,id){
+  const box=doc.getElementById('fftx');if(!box||!id)return;
+  let r;
+  try{r=txFn(id)(box.value,H);}catch(e){toast('“'+txLabel(id)+'” failed: '+e.message,true);return;}
+  if(typeof r!=='string'){toast('transform did not return text',true);return;}
+  (doc.defaultView._fftxUndo=doc.defaultView._fftxUndo||[]).push(box.value);
+  box.value=r;try{localStorage.setItem('hc.fftx',r);}catch(_){}}
+function ffNoteHTML(){
+  let v='';try{v=localStorage.getItem('hc.ffnote')||'';}catch(_){}
+  return `<textarea id="ffnote" rows="2" spellcheck="true" placeholder="New HID Note — ⌘/Ctrl+Enter saves"
+    style="width:100%;box-sizing:border-box;font:inherit;font-size:.82rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(v)}</textarea>`;}
+const FF_CLIP_N=5;
+function ffClips(){let c=[];try{c=JSON.parse(localStorage.getItem('hc.ffclips')||'[]');}catch(_){}
+  while(c.length<FF_CLIP_N)c.push('');return c.slice(0,FF_CLIP_N);}
+function ffClipsSet(c){try{localStorage.setItem('hc.ffclips',JSON.stringify(c));}catch(_){}}
+function ffClipHTML(){
+  const ed=focusWin&&focusWin._ffEdit;
+  return ffClips().map((t,i)=>t&&ed!==i
+    ?`<div style="display:flex;gap:.25rem;align-items:flex-start;margin:.15rem 0">
+      <div data-ffcopy="${i}" title="click to copy" style="flex:1;min-width:0;cursor:copy;background:#000;color:#fff;font:.76rem ui-monospace,monospace;padding:.2rem .3rem;border-radius:4px;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical">${esc(t)}</div>
+      <button data-ffedit="${i}" title="change it" style="font-size:.7rem">✎</button>
+      <button data-ffclear="${i}" title="empty this slot" style="font-size:.7rem">✕</button></div>`
+    :`<textarea data-ffclip="${i}" rows="${t?3:1}" placeholder="click, then type or paste"
+      style="width:100%;box-sizing:border-box;margin:.15rem 0;font:.76rem ui-monospace,monospace;background:Canvas;color:CanvasText;border:1px dashed rgba(128,128,128,.6);border-radius:4px">${esc(t||'')}</textarea>`).join('');}
+// 30.36: a shortcut note saves as the Usage tab's does (emptied = removed);
+// once per box, whether Enter, Esc or leaving the box ended it.
+function ffNoteSave(t){
+  if(t.dataset.done)return;t.dataset.done='1';
+  focusWin._ffNoteId=null;
+  if(!t.dataset.cancel&&cfg){const id=t.dataset.ffnoteid,v=t.value.trim();
+    cfg.usage_notes=cfg.usage_notes||{};
+    if(v)cfg.usage_notes[id]=v;else delete cfg.usage_notes[id];
+    toast((v?'note saved':'note cleared')+' · '+cfgSaveNow());}
+  if(t.ownerDocument.activeElement===t)t.blur();
+  renderFocusFloat();}
+function ffBind(doc){
+  if(doc._ffbind)return;doc._ffbind=1;
+  doc.addEventListener('input',e=>{
+    if(e.target.id==='ffnote'){try{localStorage.setItem('hc.ffnote',e.target.value);}catch(_){}}
+    if(e.target.id==='fftx'){try{localStorage.setItem('hc.fftx',e.target.value);}catch(_){}}
+    // a slot keeps what is typed as it is typed: a window closed mid-typing
+    // loses nothing (it turns into a preview on the next redraw)
+    const t=e.target;
+    if(t.dataset&&t.dataset.ffclip!=null){const c=ffClips();c[+t.dataset.ffclip]=t.value;ffClipsSet(c);}});
+  // a slot fills when the box loses focus with something in it
+  doc.addEventListener('focusout',e=>{const t=e.target;
+    if(t.dataset&&t.dataset.ffclip!=null&&t.value.trim()){
+      const c=ffClips();c[+t.dataset.ffclip]=t.value;ffClipsSet(c);}
+    if(t.dataset&&t.dataset.ffclip!=null&&focusWin)focusWin._ffEdit=null;
+    // 30.36: a shortcut note saves as the Usage tab's does (emptied = removed)
+    if(t.dataset&&t.dataset.ffnoteid!=null&&focusWin)ffNoteSave(t);
+    setTimeout(()=>{if(focusWin&&(focusWin._ffPending||focusWin._ffEdit==null)){focusWin._ffPending=false;renderFocusFloat();}},0);});
+  doc.addEventListener('change',e=>{const s=e.target.closest&&e.target.closest('[data-fftxsel]');
+    if(s&&s.value){ffTxRun(doc,s.value);s.value='';}});
+  doc.addEventListener('keydown',e=>{const t=e.target;
+    if(t.id==='ffnote'&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();
+      const v=t.value.trim();
+      if(!v){toast('nothing to save',true);return;}
+      if(!device){toast('connect first — the note is kept here until then',true);return;}
+      window._qnoteSent=v;window._ffNoteSent=v;qnoteStat('saving');pfCmd('note '+v);}
+    else if(t.dataset&&t.dataset.ffclip!=null&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();t.blur();}
+    else if(t.dataset&&t.dataset.ffnoteid!=null){
+      if(e.key==='Escape'){e.preventDefault();t.dataset.cancel='1';ffNoteSave(t);}
+      else if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ffNoteSave(t);}}});
+  doc.addEventListener('click',async e=>{
+    const tb=e.target.closest('[data-fftx]');
+    if(tb){ffTxRun(doc,tb.dataset.fftx);return;}
+    if(e.target.closest('[data-fftxundo]')){const u=doc.defaultView._fftxUndo,box=doc.getElementById('fftx');
+      if(u&&u.length&&box){box.value=u.pop();try{localStorage.setItem('hc.fftx',box.value);}catch(_){}}
+      else toast('nothing to undo');return;}
+    if(e.target.closest('[data-fftxcopy]')){const box=doc.getElementById('fftx');if(!box)return;
+      try{await doc.defaultView.navigator.clipboard.writeText(box.value);toast('copied');}
+      catch(_){const ok=_copyByCommand(doc,box.value);toast(ok?'copied':'the browser would not copy',!ok);}return;}
+    const pp=e.target.closest('[data-ffpop]');
+    if(pp){e.preventDefault();const k=pp.dataset.ffpop;(ffPop[k]&&doc.defaultView===ffPop[k])?ffPopIn(k):ffPopOut(k);return;}
+    if(e.target.closest('[data-fflay]')){e.preventDefault();
+      try{localStorage.setItem('hc.fflay',ffLayout()==='row'?'col':'row');}catch(_){}renderFocusFloat();return;}
+    const nn=e.target.closest('[data-ffnote]');
+    if(nn){focusWin._ffNoteId=nn.dataset.ffnote;renderFocusFloat();
+      const b=doc.querySelector('[data-ffnoteid]');if(b)b.focus();return;}
+    const cp=e.target.closest('[data-ffcopy]'),ed=e.target.closest('[data-ffedit]'),cl=e.target.closest('[data-ffclear]');
+    if(cp){const t=ffClips()[+cp.dataset.ffcopy];
+      try{await focusWin.navigator.clipboard.writeText(t);toast('copied '+t.length+' characters');}
+      catch(_){if(!_copyByCommand(doc,t))toast('the browser would not copy',true);else toast('copied');}}
+    else if(cl){const c=ffClips();c[+cl.dataset.ffclear]='';ffClipsSet(c);renderFocusFloat();}
+    else if(ed){const i=+ed.dataset.ffedit;
+      // the text stays stored while it is edited: closing the window
+      // mid-edit loses nothing
+      focusWin._ffEdit=i;renderFocusFloat();
+      const box=doc.querySelector(`[data-ffclip="${i}"]`);if(box)box.focus();}});
+  // sections: drag ⠿ to reorder
+  let from=null;
+  doc.addEventListener('pointerdown',e=>{const g=e.target.closest('.fsgrip');if(!g)return;
+    from=g.dataset.sec;e.preventDefault();try{g.setPointerCapture(e.pointerId);}catch(_){}});
+  doc.addEventListener('pointerup',e=>{if(!from)return;
+    const secs=[...doc.querySelectorAll('.ffsec')].map(s=>({k:s.dataset.sec,r:s.getBoundingClientRect()}));
+    const o=ffOrder().filter(k=>k!==from);
+    let at=o.length;
+    for(let i=0;i<o.length;i++){const s=secs.find(x=>x.k===o[i]);
+      if(s&&e.clientY<s.r.top+s.r.height/2){at=i;break;}}
+    o.splice(at,0,from);from=null;
+    try{localStorage.setItem('hc.ffsec',JSON.stringify(o));}catch(_){}
+    renderFocusFloat();});}
 function focusNextHTML(counts){
   const by=focusNextByApp(counts);if(!by.size)return '';
   const shut=ffShut();
@@ -10575,7 +10867,10 @@ function renderHeldBar(){
 
 /* ============ chord lines ============ */
 function elsFor(t){
-  if(t.type==='btn')return[...document.querySelectorAll(`#mousesvg [data-btn="${t.id}"]`)];
+  // 30.34.8: a button is a wireframe element with data-btn-lay (its logical
+  // button after Baseline). This looked for #mousesvg, a mouse drawing that
+  // no longer exists, so no line ever started or ended on a mouse button.
+  if(t.type==='btn')return[...document.querySelectorAll(`.key[data-btn-lay="${t.id}"]`)];
   if(t.type==='key')return[...document.querySelectorAll(`.key[data-canon="${t.id}"]`)];
   return[];}
 function elFor(t){return elsFor(t)[0]||null;}
@@ -11063,7 +11358,7 @@ const LG_BASIC=[
   {sw:'<span class="sw" style="outline:2px dashed var(--warn);outline-offset:-2px"></span>',d:'dashed line: a chord (click to inspect)'},
   {sw:'<span class="sw" style="outline:2px solid #a855f7;outline-offset:-2px"></span>',d:'purple outline: in a highlighted group (toggle groups in 🗂 Groups)'}];
 const LG_KEY={
-  center:{sw:'<span class="sw" style="border:1px solid var(--line);color:var(--mut)">A</span>',d:'grey centre = current identity',col:'var(--mut)',sel:'.kcenter'},
+  center:{sw:'<span class="sw" style="border:1px solid var(--line);color:var(--fg)">A</span>',d:'centre (plain text) = what the key is now; on an E9 thumb key, “⇦ gest” = a gesture key (hover it)',a:'centre = what the key is now',col:'var(--mut)',sel:'.kcenter'},
   br:{sw:'<span class="sw" style="border:1px solid var(--line);color:var(--ok)">↘</span>',d:'green bottom-right = custom output on this layer',col:'var(--ok)',sel:'.chip'},
   tl:{sw:'<span class="sw" style="border:1px solid var(--line);color:var(--err)">↖</span>',d:'red top-left = original before this device’s Baseline (a per-OS modifier swap shows the same way: red original, grey what it now sends)',a:'red top-left = what it was before Baseline or a modifier swap',col:'var(--err)',sel:'.chipbase'},
   tr:{sw:'<span class="sw" style="background:var(--layer);color:#000">L#</span>',d:'L# top-right = triggers that layer',col:'var(--fg)',sel:'.chiplayer'},
@@ -11169,11 +11464,33 @@ function lgSampleNode(s,shown){
   return box;}
 function lgDrawLines(box){
   const B=box.getBoundingClientRect();if(!B.width)return;
+  box.querySelectorAll('svg').forEach(s=>s.remove());
+  // 30.35: each label sits level with the part it names, per side, pushed
+  // apart where two would overlap. Corner-pinned labels drew long diagonals
+  // that crossed, and pointed at a corner the part was not in.
+  const kk0=box.querySelector('.key');
+  const w0=l=>{l.style.visibility='hidden';};
+  for(const side of ['left','right']){
+    const ls=[...box.querySelectorAll('.lgl')].filter(l=>
+      (l.style.left!=='')===(side==='left'));
+    const want=ls.map(l=>{const t=kk0&&_lgPart(kk0,l.dataset.f);
+      const r=t&&t.getBoundingClientRect();
+      // A hidden overlay (unticked) has no box: its label hides too, rather
+      // than pointing at the top-left of the page.
+      if(r&&!r.width){w0(l);return null;}
+      l.style.visibility='';
+      return {l,y:r?r.top+r.height/2-B.top:l.getBoundingClientRect().top-B.top}}).filter(Boolean).sort((a,b)=>a.y-b.y);
+    let floor=0;
+    for(const w of want){const hgt=w.l.getBoundingClientRect().height;
+      const top=Math.max(floor,w.y-hgt/2);
+      w.l.style.top=top+'px';w.l.style.bottom='';w.l.style.transform='';
+      floor=top+hgt+2;}}
   const NS='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(NS,'svg');
   for(const l of box.querySelectorAll('.lgl')){
     const kk=box.querySelector('.key'),t=kk&&_lgPart(kk,l.dataset.f);if(!t)continue;
     const L=l.getBoundingClientRect(),T=t.getBoundingClientRect();
+    if(!T.width||l.style.visibility==='hidden')continue;
     const left=L.left+L.width/2<B.left+B.width/2;
     const x1=(left?L.right+3:L.left-3)-B.left,y1=L.top+L.height/2-B.top;
     const x2=T.left+T.width/2-B.left,y2=T.top+T.height/2-B.top;
@@ -11209,7 +11526,10 @@ function renderWfLegend(){
       +sec('Labels — under other keys while a key or modifier is selected: what each would then do',LG_LABELS);
     const sh=$('lgsamples');
     const shown=new Set();
-    for(const s of lgPickSamples()){const n=lgSampleNode(s,shown);sh.appendChild(n);lgDrawLines(n);}}
+    for(const s of lgPickSamples()){const n=lgSampleNode(s,shown);sh.appendChild(n);lgDrawLines(n);}
+    // Again once layout and fonts settle: lines drawn against a box still
+    // being laid out ended short of the part ("do not connect").
+    setTimeout(()=>sh.querySelectorAll('.lgsample').forEach(lgDrawLines),120);}
   host.onchange=e=>{const f=e.target&&e.target.dataset&&e.target.dataset.lgf;if(!f)return;
     if(e.target.checked)_lgHide.delete(f);else _lgHide.add(f);
     try{localStorage.setItem('hc.lghide',JSON.stringify([..._lgHide]));}catch(_){}
@@ -13648,7 +13968,20 @@ function foldEnhance(root){
   try{t.value=localStorage.getItem('hc.qnote')||'';}catch(_){}
   const grow=()=>{if(t.dataset.sized)return;   // a hand-resize wins
     t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,(window.innerHeight||800)*0.5)+'px';
-    t.style.width=t.value.length>40?'min(38rem,60vw)':'17rem';};
+    t.style.width=t.value.length>40?qnoteRoom(t)+'px':'17rem';};
+  // 30.34.8: widen only into free space. #topright is anchored right, so a
+  // wider box grows LEFTWARD, and min(38rem,60vw) ran over Save to device.
+  // Room = from the box's right edge back to the nearest top-bar control
+  // that is not part of this column, less a gap; never under 17rem.
+  function qnoteRoom(t){
+    const r=t.getBoundingClientRect(),col=$('topright'),bar=$('topbar');
+    let left=0;
+    if(bar)for(const el of bar.querySelectorAll('button,label,select,input,.status')){
+      if(col&&col.contains(el))continue;
+      const q=el.getBoundingClientRect();
+      if(q.width&&q.right<=r.right&&q.right>left)left=q.right;}
+    const rem=parseFloat(getComputedStyle(document.documentElement).fontSize)||16;
+    return Math.max(17*rem,Math.min(38*rem,r.right-left-8));}
   t.addEventListener('mousedown',e=>{const r=t.getBoundingClientRect();
     if(e.clientX>r.right-16&&e.clientY>r.bottom-16)t.dataset.sized='1';});
   t.addEventListener('input',()=>{grow();try{localStorage.setItem('hc.qnote',t.value);}catch(_){}});
@@ -13677,6 +14010,12 @@ function qnoteDone(text){
     if(t&&t.value.trim()===window._qnoteSent){t.value='';delete t.dataset.sized;
       t.style.height='';t.style.width='17rem';}
     try{localStorage.removeItem('hc.qnote');}catch(_){}
+    // 30.36: the floating window's box, when it was the one that sent it
+    const fb=focusWin&&!focusWin.closed&&focusWin.document.getElementById('ffnote');
+    if(window._ffNoteSent&&window._ffNoteSent===window._qnoteSent){
+      if(fb&&fb.value.trim()===window._ffNoteSent)fb.value='';
+      try{localStorage.removeItem('hc.ffnote');}catch(_){}
+      window._ffNoteSent=null;}
     toast('✎ saved to HID Notes');}
   else toast('✗ '+text.replace(/^NOTE /,'')+' — the note is still in the box',true);}
 
@@ -14664,8 +15003,12 @@ function uiSearchRun(q){
       post:hay.slice(i+needle.length,to)+(to<hay.length?'…':''),
       path:_searchPath(el),kind:label});};
   const all=document.querySelectorAll('body *'),tips=[];
+  // 30.34.8: gather a wider pool, then put the tab on show first and cap.
+  // Capping in page order let other tabs fill the list before the one you
+  // are looking at was reached.
+  const POOL=SEARCH_MAX*4;
   for(const el of all){
-    if(hits.length>=SEARCH_MAX)break;
+    if(hits.length>=POOL)break;
     if(_SEARCH_SKIP.has(el.tagName))continue;
     if(el.closest('#uisearchwrap'))continue;      // never search the box itself
     // 30.35: tooltips too, listed after every on-screen text match
@@ -14687,9 +15030,11 @@ function uiSearchRun(q){
       if(n.nodeType===3)own+=n.nodeValue;
     own=own.replace(/\s+/g,' ').trim();
     if(own)push(el,own,'text');}
-  for(const el of tips){if(hits.length>=SEARCH_MAX)break;
+  for(const el of tips){if(hits.length>=POOL)break;
     push(el,el.title.replace(/\s+/g,' '),'tooltip');}
-  return hits;}
+  const here=h=>_searchHiddenTab(h.el)?1:0;          // stable: page order kept
+  return hits.map((h,i)=>[h,i]).sort((a,b)=>here(a[0])-here(b[0])||a[1]-b[1])
+    .slice(0,SEARCH_MAX).map(x=>x[0]);}
 
 // 30.35: the top-level tab (page-<t>) a hit sits in, when it is not the one
 // showing.
@@ -15130,18 +15475,32 @@ function renderExp(){
   renderDynTable(normDynView());
   renderLinks();
   const t=$('exptable');
+  // 30.34.8: rows typed here and not yet saved survive a redraw. The table
+  // is rebuilt from exps (the SAVED expansions) whenever the tab opens or a
+  // read lands, which silently dropped one just written -- write it, click
+  // Save to device or another tab, come back, gone. Only Read expansions
+  // (a deliberate "give me the Pi's copy") discards them.
+  const unsaved=[];
+  if(!window._expDiscard)for(const tr of t.querySelectorAll('tr')){
+    const k=tr.querySelector('.etrig'),v=tr.querySelector('.eval');
+    if(!k||!v)continue;
+    const kv=k.value,vv=v.value.replace(/\\n/g,'\n');
+    if((kv||vv)&&(!exps||exps[kv]!==vv))unsaved.push([kv,vv]);}
+  window._expDiscard=false;
   // 23.8 (2026-09-01): a Group column for expansions (a label, not a set).
   const tstats=(cfg&&cfg.exp_typing)||{};
   const totalN=Object.values(tstats).reduce((a,v)=>a+((v&&v.n)||0),0);
   t.innerHTML='<tr class="hdr"><td><b>Label</b></td><td><b>Trigger</b></td>'
     +'<td title="Typing here is timed: ⏸ pause, ▶ resume, ⏹ record."><b>Expands to</b> <span class="muted" style="font-weight:400;font-size:.72rem">(timed)</span></td>'
-    +'<td title="Estimated time saved per use: the mean of every sample. ＋ adds one, ✎ sets the estimate by hand. Hover a cell for SD, min and max."><b>Estimated time saved</b>'
+    +'<td title="Estimated time saved per use: the mean of every sample. ＋ adds one, ✎ sets the estimate by hand. Hover a cell for SD, min and max."><b>Time saved per use</b>'
     +(totalN?` <span class="muted" style="font-weight:400;font-size:.72rem">`
       +`n=${totalN}</span>`:'')+'</td>'
     // 24.3: character count beside Avg saved.
     +'<td title="How often this expansion has fired, and how many characters '
     +'it saved you typing. Counted by the engine; open the Usage tab to load '
-    +'or refresh it."><b>Used</b></td>'
+    +'or refresh it, and the time saved in all (uses × per use). ▸ folds the column away.">'
+    +`<a class="mlink" id="exptotfold" style="margin-right:.2rem">${_expTotOpen?'▾':'▸'}</a>`
+    +'<b>Used · total saved</b></td>'
     +'<td title="A free-text label for organising your own expansions. '
     +'Unlike an expansion SET it is not a file on the Pi -- it groups rows in '
     +'this table and nothing else."><b>Group</b></td></tr>';
@@ -15157,6 +15516,8 @@ function renderExp(){
     if(!gb)return -1;
     return ga<gb?-1:1;});
   for(const[k,v]of rows)addExpRow(k,v);
+  expTotApply();
+  for(const[k,v]of unsaved)if(!exps||exps[k]===undefined)addExpRow(k,v);
   // Existing group names offered as suggestions.
   let dl=$('expgrouplist');
   if(!dl){dl=document.createElement('datalist');dl.id='expgrouplist';
@@ -15188,6 +15549,16 @@ function addExpRow(k,v){
 
 /* 24.3: the "Used" cell, from the engine's count (usageData); says "not
    loaded" rather than 0. */
+// 30.36: the Used column also carries the total (uses × time saved per
+// use), and folds away for narrow screens (remembered in this browser).
+let _expTotOpen=true;
+try{_expTotOpen=localStorage.getItem('hc.exptot')!=='0';}catch(_){}
+function expTotApply(){
+  const t=$('exptable');if(t)t.classList.toggle('exptotfold',!_expTotOpen);
+  const a=$('exptotfold');if(a){a.textContent=_expTotOpen?'▾':'▸';
+    a.onclick=()=>{_expTotOpen=!_expTotOpen;
+      try{localStorage.setItem('hc.exptot',_expTotOpen?'1':'0');}catch(_){}
+      expTotApply();};}}
 function renderExpUsedCell(td,trig){
   if(!td)return;
   if(!usageData||!usageData.expansions){
@@ -15199,8 +15570,11 @@ function renderExpUsedCell(td,trig){
     td.innerHTML='<span class="muted">—</span>';
     td.title=`Not used in the last ${usageData.weeks} week(s).`;
     return;}
+  const per=(((cfg&&cfg.exp_typing)||{})[trig]||{}).mean;
+  const tot=per>0?per*r.count:null;
   td.innerHTML=`${r.count}×`
-    +(r.chars?` <span class="muted">· ${fmtChars(r.chars)}</span>`:'');
+    +(r.chars?` <span class="muted">· ${fmtChars(r.chars)}</span>`:'')
+    +(tot?` <span title="${r.count} uses × ${esc(fmtMs(per))} per use">· ≈${esc(fmtMs(tot))} saved</span>`:'');
   td.title=`${r.count} use(s) over the last ${usageData.weeks} week(s)`
     +(r.chars?`\n${r.chars.toLocaleString()} characters saved`
              :'\nCharacters saved were not recorded before 24.3.');}
@@ -15227,6 +15601,7 @@ function expRunElapsed(r){
   if(!r||r.t0===null)return 0;
   const end=r.pauseAt!=null?r.pauseAt:expNow();
   return Math.max(0,(end-r.t0)-(r.paused||0))+(r.away||0);}
+const expDone={};          // 30.36: row -> its last ⏹ sample, this visit
 function expTimeAttach(inp,bp,be,clk,rk,getTrig,getText){
   if(!inp||!bp||!be||!clk)return;
   clk.dataset.rk=rk;
@@ -15253,8 +15628,22 @@ function expTimeAttach(inp,bp,be,clk,rk,getTrig,getText){
     r.pauseAt=null;
     expAwayEnd(r);
     const away=r.away||0,sample=Math.max(0,(r.t1-r.t0)-(r.paused||0))+away;
-    expAddSample(trig,sample,away?` (including ${fmtMs(away)} away from the page)`:'',
-                 getText?getText():undefined);
+    // 30.34.8: the row's cell was rendered with the trigger it had THEN --
+    // empty for a new row -- so the redraw after the sample looked up the
+    // wrong trigger and the estimate stayed blank until a reload.
+    const cell=inp.closest('tr')&&inp.closest('tr').querySelector('.esaved');
+    if(cell)cell.dataset.trig=trig;
+    // 30.36: typing into the same row again after ⏹ CONTINUES that writing:
+    // its time is added to the earlier sample, not stored as a second one
+    // that the average would halve. Only within this page visit.
+    const text=getText?getText():undefined;
+    const prev=expDone[rk];
+    let total=sample,note=away?` (including ${fmtMs(away)} away from the page)`:'';
+    if(prev&&prev.trig===trig&&cfg.exp_typing&&cfg.exp_typing[trig]){
+      cfg.exp_typing[trig]=accRemove(cfg.exp_typing[trig],prev.saved);
+      total=prev.sample+sample;note=` (resumed: ${fmtMs(prev.sample)} + ${fmtMs(sample)})`+note;}
+    expAddSample(trig,total,note,text);
+    expDone[rk]={trig,sample:total,saved:savedMs(total,trig,text!==undefined?text:((exps||{})[trig]||''))};
     delete expRuns[rk];show();};
   show();}
 // 30.8: the running totals tick while anything is being timed.
@@ -15507,7 +15896,15 @@ function expAskDuration(td,trig,replace){
       inp.focus();inp.select();return;}
     done();
     if(replace&&cfg.exp_typing)delete cfg.exp_typing[trig];      // 29.13
-    expAddSample(trig,ms,replace?' (set by hand)':' (entered by hand)');};
+    // 30.34.8: the text from this row, as the timed path passes it. Without
+    // it the text came from exps, the SAVED table -- empty for an expansion
+    // just written, or one in a set -- and savedMs() of no text is 0, so
+    // "40s" showed as 0ms.
+    const tr=td.closest('tr');
+    const vEl=tr&&tr.querySelector('input.eval, input[data-f="value"]');
+    const rowText=vEl?vEl.value.replace(/\\n/g,'\n'):undefined;
+    expAddSample(trig,ms,replace?' (set by hand)':' (entered by hand)',
+                 rowText||undefined);};
   td.querySelector('.edurok').onclick=ok;
   inp.addEventListener('keydown',e=>{
     if(e.key==='Enter'){e.preventDefault();ok();}
@@ -15526,6 +15923,16 @@ function accAdd(a, x){
   return {n, mean, m2,
           min: a.n?Math.min(a.min,x):x,
           max: a.n?Math.max(a.max,x):x};}
+
+// 30.36: take one sample back out (the inverse of accAdd), so a resumed
+// timing can replace its own earlier sample. min/max cannot be un-taken and
+// are left; n, mean and M2 are exact.
+function accRemove(a,x){
+  const n=(a.n||0)-1;
+  if(n<=0)return {};
+  const mean=((a.n*a.mean)-x)/n;
+  const m2=Math.max(0,(a.m2||0)-(x-mean)*(x-(a.mean||0)));
+  return Object.assign({},a,{n,mean,m2});}
 
 function accSd(a){
   return (a && a.n>1) ? Math.sqrt(a.m2/(a.n-1)) : 0;}
