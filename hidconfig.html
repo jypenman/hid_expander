@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.35.10</title>
+<title>HID Config 30.35.12</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1973,6 +1973,10 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.35.12',items:[
+   {t:'✎ Layout opens on a “Not connected” device card',k:'wf-disconnected'}]},
+ {v:'30.35.11',items:[
+   {t:'Devices: only a USB connection can be split off with ✕ — no ✕ on Bluetooth',k:'devices'}]},
  {v:'30.35.10',items:[
    {t:'Devices: each device lists its connections (USB, Bluetooth, name), each with a live dot',k:'devices'},
    {t:'Devices: ✕ on a connection splits it off the device again',k:'devices'}]},
@@ -4986,9 +4990,13 @@ function renderStage(){
     : '';
   window._supSet=suppressedMembers();
   renderGroupsCard(c);
-  c.querySelectorAll('.editbtn').forEach(b=>b.onclick=()=>toggleEdit(b.dataset.ed));
-  c.querySelectorAll('.cancelbtn').forEach(b=>b.onclick=()=>cancelEdit());
-  c.querySelectorAll('.wfpick').forEach(s=>s.onchange=()=>{
+  // 30.35.12: both groups. Bound on Connected only, ✎ Layout on a "Not
+  // connected" card did nothing -- a device could not be set up until it
+  // was plugged in, and one folded into another could never be opened.
+  const both=sel=>[...c.querySelectorAll(sel),...(cOff?cOff.querySelectorAll(sel):[])];
+  both('.editbtn').forEach(b=>b.onclick=()=>toggleEdit(b.dataset.ed));
+  both('.cancelbtn').forEach(b=>b.onclick=()=>cancelEdit());
+  both('.wfpick').forEach(s=>s.onchange=()=>{
     const d=(cfg.devices||[]).find(x=>x.id===s.dataset.wf);if(!d)return;
     const old=d.wireframe||'ansi';
     if(layouts&&layouts[d.id]&&!confirm('Switch wireframe style? This resets '+(d.name||d.id)+'\'s custom layout drawing.'))
@@ -14808,7 +14816,7 @@ function devConnHTML(d,i){
   return '<span style="display:inline-flex;gap:.25rem;margin-left:.3rem;flex-wrap:wrap">'+cs.map(c=>
     `<span class="pill" style="font-size:.72rem;padding:0 .35rem" title="${c.live?'connected now':'configured, not connected now'}${c.n>1?' — '+c.n+' inputs':''}">`
     +`<span class="dot ${c.live?'on':''}"></span> ${esc(c.label)}`
-    +(cs.length>1&&c.k!=='pin'?` <a class="mlink" data-devsplit="${i}:${c.k}" title="stop treating this connection as ${esc(d.name||d.id)} (it is then offered under Add a device again)">✕</a>`:'')
+    +(cs.length>1&&c.k==='usb'?` <a class="mlink" data-devsplit="${i}:${c.k}" title="stop treating this connection as ${esc(d.name||d.id)} (it is then offered under Add a device again)">✕</a>`:'')
     +'</span>').join('')+'</span>';}
 function devSplit(i,k){
   const d=(cfg.devices||[])[i];if(!d)return;
