@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.35.16</title>
+<title>HID Config 30.35.17</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1153,6 +1153,7 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
       your order sets the releases. ★ sets priority. Your changes are kept on the Pi and reach
       the roadmap at the next push.</p>
     <div class="bar"><button id="rmload">⟳ Load roadmap</button>
+      <button id="rmpop" title="open the roadmap in its own window, so you can try things in this page while answering">⧉ Own window</button>
       <span class="muted" id="rmhint" style="font-size:.78rem">needs a connected device</span></div>
     <div id="rmbody" style="font-size:.8rem;line-height:1.45"></div>
   </details>
@@ -1973,6 +1974,8 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.35.17',items:[
+   {t:'Changes → Roadmap: ⧉ Own window — the roadmap in a window of its own, to try things in the page while answering',k:'rmsec'}]},
  {v:'30.35.16',items:[
    {t:'Changes → Roadmap: Enter or Ctrl+Enter sends an answer to a blocked item',k:'rmsec'}]},
  {v:'30.35.15',items:[
@@ -3460,6 +3463,7 @@ $('histbtn').onclick=()=>showHistory();
   pfCmd('histrecent');toast('reading recent changes from the Pi…');};}
 // 29.29: the roadmap loads when its section is first opened while connected
 {const b=$('rmload');if(b)b.onclick=()=>rmLoad();
+ const bp=$('rmpop');if(bp)bp.onclick=()=>rmPopOut();
  const s=$('rmsec');if(s)s.addEventListener('toggle',()=>rmAuto());}
 $('bklocal').onclick=()=>downloadBundle();
 $('bkrestore').onchange=e=>{
@@ -12334,12 +12338,42 @@ function rmResult(text){
     else{toast(text,true);rmLoad();}
     return true;}
   return false;}
+/* 30.35.16: the roadmap in its own window, so the page can be tried out
+   while answering. One renderer draws both; the window's buttons call this
+   page's functions, so answers go through this page's connection. Closing
+   it (or ⤓ back) just closes it -- the panel here is always drawn too. */
+let rmWin=null;
+function rmPopOut(){
+  if(rmWin&&!rmWin.closed){rmWin.focus();return;}
+  let w=null;
+  try{w=window.open('','hidrm','popup,width=760,height=820');}catch(_){}
+  if(!w){toast('the browser would not open a window — allow pop-ups for this page',true);return;}
+  const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
+  w.document.open();
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>🗺 Roadmap — HID Config</title>
+    <style>${css}<\/style><\/head><body style="padding:.6rem">
+    <h2 style="font-size:1rem;margin:.2rem 0">🗺 Roadmap — what's next <span class="muted" id="rmcount" style="font-weight:400;font-size:.8rem"></span></h2>
+    <div class="bar"><button id="rmload">⟳ Load roadmap</button>
+      <button id="rmpopin" title="close this window; the roadmap stays in the Changes tab">⤓ back</button>
+      <span class="muted" style="font-size:.78rem">answers and moves go through the HID Config page, which must stay open</span></div>
+    <div id="rmbody" style="font-size:.8rem;line-height:1.45"><\/div>`);
+  w.document.close();
+  w.document.documentElement.style.colorScheme='light dark';
+  w.document.getElementById('rmload').onclick=()=>rmLoad();
+  w.document.getElementById('rmpopin').onclick=()=>{try{w.close();}catch(_){}};
+  w.addEventListener('pagehide',()=>{if(rmWin===w)rmWin=null;});
+  rmWin=w;renderRoadmap();}
+window.addEventListener('pagehide',()=>{try{if(rmWin)rmWin.close();}catch(_){}});
 function renderRoadmap(){
-  const el=$('rmbody');if(!el)return;
+  _rmRender(document,'rm');
+  if(rmWin&&!rmWin.closed)_rmRender(rmWin.document,'rmpop');}
+function _rmRender(doc,mselName){
+  const el=doc.getElementById('rmbody'),cnt=doc.getElementById('rmcount');if(!el)return;
+  const confirm=m=>(doc.defaultView||window).confirm(m);
   const v=rmView();
-  if(!v){el.innerHTML='';$('rmcount').textContent='';return;}
+  if(!v){el.innerHTML='';if(cnt)cnt.textContent='';return;}
   const n=v.releases.reduce((a,r)=>a+r.items.length,0);
-  $('rmcount').textContent=`· ${n} open in ${v.releases.length}${rmPending.length?` · ${rmPending.length} change${rmPending.length>1?'s':''} waiting for the next push`:''}`;
+  if(cnt)cnt.textContent=`· ${n} open in ${v.releases.length}${rmPending.length?` · ${rmPending.length} change${rmPending.length>1?'s':''} waiting for the next push`:''}`;
   const chip=(t,on,attr,tip)=>`<span class="pill" ${attr} title="${esc(tip||'')}" style="padding:0 .4rem;font-size:.7rem;cursor:pointer;${on?'background:var(--hi);color:#fff;border-color:var(--hi)':''}">${esc(t)}</span>`;
   const row=it=>{
     const st='★'.repeat(it.prio||0)+'☆'.repeat(3-(it.prio||0));
@@ -12395,7 +12429,7 @@ function renderRoadmap(){
     const note=el.querySelector(`[data-rmnote="${CSS.escape(id)}"]`).value.trim();
     if(!pick&&!note){toast('pick an option or write an answer',true);return;}
     rmSend({op:'answer',id,pick,note});});
-  // 30.35.15: Enter (or Ctrl/⌘+Enter, as in the HID Note box) answers.
+  // 30.35.16: Enter (or Ctrl/⌘+Enter, as in the HID Note box) answers.
   el.querySelectorAll('[data-rmnote]').forEach(n=>n.onkeydown=e=>{
     if(e.key!=='Enter'||e.isComposing)return;
     e.preventDefault();
@@ -12416,9 +12450,9 @@ function renderRoadmap(){
       const rel=t.closest('.rmrel').dataset.rmrel,before=t.classList.contains('rmitem')?t.dataset.rmid:null;
       if(before===id)return;
       if(before&&String(before).startsWith('new-')){toast('drop onto an item that is already on the roadmap',true);return;}
-      const ids=mselIds('rm',id);if(before&&ids.includes(before))return;
+      const ids=mselIds(mselName,id);if(before&&ids.includes(before))return;
       ids.forEach(x=>rmSend({op:'move',id:x,rel,before}));};});
-  mselBind(el,'rm','.rmitem[draggable]',it=>it.dataset.rmid,'.rmrel');}
+  mselBind(el,mselName,'.rmitem[draggable]',it=>it.dataset.rmid,'.rmrel');}
 window.exportChangelog=()=>{
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([changelogText()],{type:'text/plain'}));
