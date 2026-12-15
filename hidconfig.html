@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.35.5</title>
+<title>HID Config 30.35.6</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1973,6 +1973,10 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.35.6',items:[
+   {t:'Devices: “same device as…” on each device and in its ✎ Layout panel',k:'devices'},
+   {t:'A connected device no longer sits under “Not connected”',k:'wf-disconnected'},
+   {t:'Folding a device names what goes with it before it does anything',k:'devices'}]},
  {v:'30.35.5',items:[
    {t:'Devices: “add to existing” — a USB device joins an entry you already have',k:'devices'},
    {t:'Devices: entries that take any keyboard / mouse are flagged ⚠',k:'devices'},
@@ -3657,6 +3661,14 @@ window.bindDevMac=(id,mac)=>{
 
 function updateConStat(){
   if(!cfg)return;
+  // 30.35.6: a card sits under Connected / Not connected as of the last
+  // renderStage, but this runs on every status -- so a device whose inputs
+  // arrived later showed "2 inputs (USB)" under Not connected. Re-sort
+  // when any card is in the wrong group (not mid-edit: that would drop it).
+  if(!editDev&&allDevices().some(d=>{
+      const card=document.querySelector(`.devcard[data-dev="${d.id}"]`);
+      return card&&card.parentElement&&((card.parentElement.id==='devcards')!==devIsConnected(d));}))
+    renderStage();
   for(const d of allDevices()){
     const chip=document.querySelector(`[data-constat="${d.id}"]`);
     const card=document.querySelector(`.devcard[data-dev="${d.id}"]`);
@@ -5865,6 +5877,7 @@ function renderPalette(){
   <label style="display:flex;align-items:center;gap:.35rem;margin:0 0 .4rem"
     title="While this page has focus, this device's keys and buttons reach the page (to add, find or try them) and not the computer. Typing in a text box here still goes through. The Pi lets go by itself within seconds if the page stops asking -- closed, crashed or in the background.">
     <input type="checkbox" id="palcap" ${_capOn?'checked':''}> 🎯 Capture: keys reach this page, not the computer</label>
+  <div style="margin:0 0 .4rem;font-size:.8rem">Another connection of a device you have? ${devSameAsHTML(d)||'<span class="muted">(no other devices)</span>'}</div>
   <label>Add element</label>
   <div style="display:flex;gap:.4rem">
     <select id="palkind" style="flex:1">
@@ -14479,7 +14492,7 @@ function renderDevAttached(){
     const how=devMatchHow(d);
     const anyw=how?'':` <span style="color:var(--warn)" title="No name Pin, USB ID or Bluetooth address: this entry takes ANY ${d.kind==='mouse'?'mouse':'keyboard'} that appears, including a new one you plug in. Use “add to existing” on its row under Add a device to tie it to this device's USB ID.">⚠ any ${d.kind==='mouse'?'mouse':'keyboard'}</span>`;
     h+=`<span class="grouppill" style="cursor:default" title="${esc(how?'Matched by '+how:'')}">${icon} ${esc(d.name||d.id)}${tag}${anyw}${via}
-      <a class="mlink" data-devrm="${i}" title="remove this device">✕</a></span>`;});
+      ${devSameAsHTML(d)}<a class="mlink" data-devrm="${i}" title="remove this device">✕</a></span>`;});
   h+='</div>';
   host.innerHTML=h;
   host.querySelectorAll('[data-devrm]').forEach(a=>a.onclick=()=>removeDevice(+a.dataset.devrm));}
@@ -14581,6 +14594,49 @@ window.addCombinedDevice=nodes=>{
   cfg.devices=cfg.devices||[];cfg.devices.push(entry);
   layouts=layouts||{};layouts[id]=compositeLayout(nodes);
   render();toast('combined '+nodes.length+' nodes into "'+nm+'" ('+(sharedId?'USB id':'pin: '+pin)+') — ⬆ Save to device');};
+/* 30.35.6: "this is the same device as ..." from the device itself: the
+   entry src is folded into dst -- dst takes src's USB ID (and its Bluetooth
+   address or name Pin where dst has none), so dst now claims both
+   connections with ITS wireframe and mappings; then src is removed. src's
+   own layout and device-scoped mappings are dropped, so it asks first,
+   naming them. */
+function devMergeInto(srcId,dstId){
+  const L=cfg.devices||[],src=L.find(d=>d.id===srcId),dst=L.find(d=>d.id===dstId);
+  if(!src||!dst||src===dst)return false;
+  const hex=x=>Number(x).toString(16).padStart(4,'0');
+  let vid=src.vid,pid=src.pid;
+  if(!(vid&&pid)){const n=((lastEng&&lastEng.all_nodes)||[]).find(n=>n.device===srcId&&n.vid&&n.pid);
+    if(n){vid=n.vid;pid=n.pid;}}
+  const takes=[];
+  if(vid&&pid)takes.push('USB ID '+hex(vid)+':'+hex(pid));
+  if(src.mac&&!dst.mac)takes.push('Bluetooth '+src.mac);
+  if(src.pin&&!dst.pin)takes.push('name Pin “'+src.pin+'”');
+  if(!takes.length){toast((src.name||src.id)+' has no USB ID, Bluetooth address or Pin to hand over — nothing to merge',true);return false;}
+  const own=['kbd_mappings_by_device','mouse_mappings_by_device','tap_hold_by_device','layer_keys_by_device']
+    .filter(t=>cfg[t]&&cfg[t][srcId]&&Object.keys(cfg[t][srcId]).length);
+  if(!confirm('Treat “'+(src.name||src.id)+'” as another connection of “'+(dst.name||dst.id)+'”?\n\n'
+    +(dst.name||dst.id)+' takes its '+takes.join(', ')+', and keeps its own wireframe and mappings.\n\n'
+    +'“'+(src.name||src.id)+'” is then removed, with its own wireframe'
+    +(own.length?' and its device-only mappings ('+own.join(', ')+')':'')+'.'
+    +(vid&&pid&&dst.vid&&dst.pid&&(dst.vid!==vid||dst.pid!==pid)?'\n\n'+(dst.name||dst.id)+'\'s current USB ID '+hex(dst.vid)+':'+hex(dst.pid)+' is replaced (an entry holds one).':'')))return false;
+  if(vid&&pid){dst.vid=vid;dst.pid=pid;}
+  if(src.mac&&!dst.mac)dst.mac=src.mac;
+  if(src.pin&&!dst.pin)dst.pin=src.pin;
+  cfg.devices=L.filter(d=>d!==src);
+  if(typeof layouts==='object'&&layouts)delete layouts[srcId];
+  for(const t of own)delete cfg[t][srcId];
+  if(editDev===srcId)editDev=null;
+  render();
+  toast((src.name||src.id)+' is now '+(dst.name||dst.id)+' — ⬆ Save to device; if it does not switch within seconds, unplug and replug it');
+  return true;}
+function devSameAsHTML(d){
+  const others=(cfg.devices||[]).filter(x=>x.id!==d.id&&x.kind!=='port2kbd');
+  if(!others.length)return '';
+  return `<select data-devsame="${esc(d.id)}" title="This is a device you already have, on another connection (e.g. the E9 Pro over USB as well as Bluetooth): fold it into that entry, which keeps its wireframe and mappings" style="font-size:.74rem">
+    <option value="">same device as… ▾</option>${others.map(x=>`<option value="${esc(x.id)}">${esc(x.name||x.id)}</option>`).join('')}</select>`;}
+// one listener for every "same device as" picker, wherever it is drawn
+document.addEventListener('change',e=>{const s=e.target.closest&&e.target.closest('[data-devsame]');
+  if(!s||!s.value)return;const to=s.value;s.value='';devMergeInto(s.dataset.devsame,to);});
 /* 30.35.5: a detected device joins an entry you already have -- the same
    physical device on another connection (the E9 Pro over USB as well as
    Bluetooth). The engine claims an input by Pin OR USB ID (s1_devices), so
