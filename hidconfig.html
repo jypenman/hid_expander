@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.35.14</title>
+<title>HID Config 30.35.16</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1973,6 +1973,11 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.35.16',items:[
+   {t:'Changes → Roadmap: Enter or Ctrl+Enter sends an answer to a blocked item',k:'rmsec'}]},
+ {v:'30.35.15',items:[
+   {t:'Wireframe: a key that IS a mouse button shows ≡btn and its layer (L3) on any device',k:'devcards'},
+   {t:'Copy mappings from a mouse also makes the device a mouse',k:'devcards'}]},
  {v:'30.35.14',items:[
    {t:'✎ Layout: Copy mappings from another device',k:'devcards'},
    {t:'✎ Layout: rename the device',k:'devcards'},
@@ -5309,8 +5314,10 @@ function renderLayoutKbd(d,w){
     const _isMouseDev=(d.kind==='mouse');
     // 20.7.3: a gesture-node key with a Baseline button identity is that
     // button: drawn so, and clicking opens the button's editor. Declared
-    // above first use (TDZ).
-    const _p2b=_isMouseDev?p2BtnIdent(d.id,u):null;
+    // above first use (TDZ). 30.35.15: on ANY device, not only kind
+    // 'mouse' -- the engine applies p2btn on every key node, so a mouse
+    // first seen as a keyboard (USB E9 Pro) worked but drew no ≡btn/L3.
+    const _p2b=p2BtnIdent(d.id,u);
     // 20.2 BF2: gesture is a fallback -- an explicit Custom binding wins, and
     // the chip must show the binding, not the gesture, or the wireframe lies.
     const _gest=(_isMouseDev&&eff.v===undefined)?gestureFor(eff.canon):null;
@@ -12355,7 +12362,7 @@ function renderRoadmap(){
       ${it.quote?`<details><summary class="muted" style="font-size:.72rem;cursor:pointer">your words</summary><div class="muted" style="font-size:.74rem">${esc(it.quote)}</div></details>`:''}
       ${it.blocked&&!it.isNew?`<div style="margin-top:.2rem;display:flex;gap:.3rem;flex-wrap:wrap;align-items:center">
         ${(it.options||[]).map(o=>`<label class="inl"><input type="radio" name="rmopt-${esc(it.id)}" value="${esc(o)}"> ${esc(o)}</label>`).join('')}
-        <input type="text" data-rmnote="${esc(it.id)}" placeholder="${(it.options||[]).length?'note (optional)':'your answer'}" style="flex:1;min-width:10rem">
+        <input type="text" data-rmnote="${esc(it.id)}" placeholder="${(it.options||[]).length?'note (optional)':'your answer'} — Enter sends" style="flex:1;min-width:10rem">
         <button class="txmini" data-rmans="${esc(it.id)}">Answer</button></div>`:''}
     </div>`;};
   el.innerHTML=v.releases.map(r=>`<div class="rmrel" data-rmrel="${esc(r.rel)}" style="margin:.5rem 0">
@@ -12388,6 +12395,12 @@ function renderRoadmap(){
     const note=el.querySelector(`[data-rmnote="${CSS.escape(id)}"]`).value.trim();
     if(!pick&&!note){toast('pick an option or write an answer',true);return;}
     rmSend({op:'answer',id,pick,note});});
+  // 30.35.15: Enter (or Ctrl/⌘+Enter, as in the HID Note box) answers.
+  el.querySelectorAll('[data-rmnote]').forEach(n=>n.onkeydown=e=>{
+    if(e.key!=='Enter'||e.isComposing)return;
+    e.preventDefault();
+    const b=el.querySelector(`[data-rmans="${CSS.escape(n.dataset.rmnote)}"]`);
+    if(b)b.click();});
   el.querySelectorAll('[data-rmadd]').forEach(a=>a.onclick=()=>{
     const f=el.querySelector(`[data-rmaddform="${CSS.escape(a.dataset.rmadd)}"]`);f.style.display=f.style.display==='none'?'flex':'none';});
   el.querySelectorAll('[data-rmaddgo]').forEach(b=>b.onclick=()=>{const f=b.parentElement;
@@ -14877,13 +14890,18 @@ function devCopyMappings(srcId,dstId){
   if(!S||!D)return false;
   const own=devOwnTables(srcId),mine=devOwnTables(dstId);
   const nm=p=>p.join(' · ');
+  const kindTo=(S.kind&&D.kind&&S.kind!==D.kind&&S.kind!=='port2kbd')?S.kind:null;
   const lines=own.tables.map(t=>'• '+nm(t.path)+(t.n>1?' ('+t.n+' entries)':''))
     .concat(own.combos.length?['• '+own.combos.length+' combo'+(own.combos.length>1?'s':'')]:[]);
   if(!confirm('Copy '+(S.name||S.id)+'\'s mappings onto '+(D.name||D.id)+'?\n\n'+lines.join('\n')
     +(mine.tables.length||mine.combos.length?'\n\n'+(D.name||D.id)+'\'s own entries in these are replaced'
       +(mine.tables.length?' (it has '+mine.tables.map(t=>nm(t.path)).join(', ')+')':'')+'.':'')
+    +(kindTo?'\n\nIts type also changes to '+kindTo+' (it was '+(D.kind||'?')+'), so its keys that are mouse buttons show as buttons.':'')
     +'\n\nShared mappings are not touched.'))return false;
   const cp=v=>JSON.parse(JSON.stringify(v));
+  // 30.35.15: a mouse first seen over USB as a keyboard takes the type of
+  // the device it copies, named in the confirm above (rule 2).
+  if(kindTo){const rec=(cfg.devices||[]).find(x=>x.id===dstId);if(rec)rec.kind=kindTo;}
   for(const t of own.tables){
     let node=cfg;for(const k of t.path)node=node[k];
     node[dstId]=cp(node[srcId]);}
