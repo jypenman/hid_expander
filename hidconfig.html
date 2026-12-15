@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.35.12</title>
+<title>HID Config 30.35.14</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1973,6 +1973,14 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.35.14',items:[
+   {t:'✎ Layout: Copy mappings from another device',k:'devcards'},
+   {t:'✎ Layout: rename the device',k:'devcards'},
+   {t:'✓ Done checking can be clicked with the mouse being checked',k:'devcards'}]},
+ {v:'30.35.13',items:[
+   {t:'Changes: a device change reads as the device and field (“E9 Pro Mouse · Bluetooth address”), never [object Object]',k:'histpanel'},
+   {t:'Changes: added and removed devices named; unchanged ones left out',k:'histpanel'},
+   {t:'Recent changes: a device-list change lists the devices instead of “too large to list”',k:'recentpanel'}]},
  {v:'30.35.12',items:[
    {t:'✎ Layout opens on a “Not connected” device card',k:'wf-disconnected'}]},
  {v:'30.35.11',items:[
@@ -5941,8 +5949,17 @@ function layoutKeyEvent(ev){
     else{const l=ev.b!=null?btnLabel(ev.b):(KEYS[ev.u]||MODS[ev.u]||usageName(ev.u));
       const x=ev.b!=null?{b:ev.b,label:l}:{u:ev.u,label:l};
       if(!c.extra.some(y=>y.label===l))c.extra.push(x);
-      c.assign=x;}
-    renderPalette();return true;}
+      // 30.35.14: a left click is how the page is used -- never "where does
+      // this belong?" (it would replace the question being answered)
+      if(ev.b!==1)c.assign=x;}
+    // 30.35.14: a click of the mouse being checked reaches the Pi stream
+    // before the browser's own mouseup; redrawing now replaced the button
+    // under the pointer, so ✓ Done (or any palette button) never got its
+    // click. Clicks redraw a moment later instead.
+    if(ev.b===1||ev.b===2){clearTimeout(c._rt);
+      c._rt=setTimeout(()=>{if(_lchk===c)renderPalette();},700);}
+    else renderPalette();
+    return true;}
   if(ev.dev&&ev.dev!==editDev)return false;   // another device's keys
   const d=allDevices().find(x=>x.id===editDev);if(!d)return false;
   if(_lcap){
@@ -6011,7 +6028,10 @@ function renderPalette(){
   <label style="display:flex;align-items:center;gap:.35rem;margin:0 0 .4rem"
     title="While this page has focus, this device's keys and buttons reach the page (to add, find or try them) and not the computer. Typing in a text box here still goes through. The Pi lets go by itself within seconds if the page stops asking -- closed, crashed or in the background.">
     <input type="checkbox" id="palcap" ${_capOn&&!capturePointerDev(d.id)?'checked':''} ${capturePointerDev(d.id)?'disabled':''}> 🎯 Capture: keys reach this page, not the computer${capturePointerDev(d.id)?' <span class="muted">(off for a mouse: it would hold back your clicks)</span>':''}</label>
+  ${(cfg.devices||[]).some(x=>x.id===d.id)?`<label style="display:flex;gap:.3rem;align-items:center;font-size:.8rem;margin:0 0 .3rem">Name
+    <input id="palname" value="${esc(d.name||'')}" style="flex:1" title="this device's name, everywhere it is shown"></label>`:''}
   <div style="margin:0 0 .4rem;font-size:.8rem">Another connection of a device you have? ${devSameAsHTML(d)||'<span class="muted">(no other devices)</span>'}</div>
+  ${devCopyFromHTML(d)}
   <label>Add element</label>
   <div style="display:flex;gap:.4rem">
     <select id="palkind" style="flex:1">
@@ -6127,6 +6147,10 @@ function renderPalette(){
     toast('Fintie mode rows added — 💾 Save layout to keep them');};
   bindLayoutCapture(d,lay);
   if($('palsave'))$('palsave').onclick=()=>{_lchk=null;toggleEdit(d.id);};
+  if($('palname'))$('palname').onchange=e=>{const v=e.target.value.trim();
+    const rec=(cfg.devices||[]).find(x=>x.id===d.id);
+    if(!rec||!v||v===rec.name)return;rec.name=v;render();toast('renamed to '+v+' — ⬆ Save to device to keep it');};
+  if($('palcopy'))$('palcopy').onchange=e=>{const s=e.target.value;e.target.value='';if(s)devCopyMappings(s,d.id);};
   if($('palx'))$('palx').onclick=()=>{_lchk=null;cancelEdit();};
   if(selAll.length){
     const setAll=(id,f,dflt)=>{$(id).onchange=()=>{const raw=$(id).value;if(raw==='')return;
@@ -7523,12 +7547,64 @@ function histRows(oldCfg, newCfg, path){
   return rows;
 }
 
-function histValLabel(v){
-  if(v === undefined || v === HIST_DELETED) return '(absent)';
-  if(v === null) return 'null';
-  if(Array.isArray(v)) return actShort(v) || JSON.stringify(v);
-  if(typeof v === 'object') return JSON.stringify(v);
+/* 30.35.13: a value is never shown as "[object Object]". An action list
+   reads as the action; a list of records names them; any other object is
+   key: value pairs. A list of records keyed by id (devices) is compared
+   record by record and field by field by histIdDiff instead. */
+function histCompact(v, depth){
+  depth = depth || 0;
+  if(v === undefined || v === HIST_DELETED) return depth ? '(none)' : '(absent)';
+  if(v === null || v === '') return '(none)';
+  if(Array.isArray(v)){
+    if(typeof v[0] === 'string'){ const s = actShort(v); if(s && s.indexOf('[object') < 0) return s; }
+    if(v.length && v.every(x => x && typeof x === 'object' && !Array.isArray(x)))
+      return v.length + ' item' + (v.length > 1 ? 's' : '') + ': '
+        + v.map(x => x.name || x.id || '?').join(', ');
+    return '[' + v.map(x => histCompact(x, depth + 1)).join(', ') + ']';
+  }
+  if(typeof v === 'object'){
+    const ks = Object.keys(v);
+    if(!ks.length) return '(empty)';
+    if(depth > 1) return '{' + ks.length + ' fields}';
+    const s = ks.map(k => k + ': ' + histCompact(v[k], depth + 1)).join(', ');
+    const t = depth ? '{' + s + '}' : s;
+    return t.length > 200 ? t.slice(0, 197) + '…' : t;
+  }
   return String(v);
+}
+function histValLabel(v){ return histCompact(v); }
+const HIST_FIELD = {mac:'Bluetooth address', pin:'name contains', name:'name',
+  kind:'kind', wireframe:'wireframe', node_pins:'input pins', route:'route',
+  usb:'USB ID'};
+function histIdDiff(a, b){
+  const keyed = x => Array.isArray(x) && x.length && x.every(r => r && typeof r === 'object' && r.id != null);
+  if(!keyed(a) && !keyed(b)) return null;
+  if((a && !keyed(a) && a.length) || (b && !keyed(b) && b.length)) return null;
+  const A = new Map((a || []).map(r => [r.id, r])), B = new Map((b || []).map(r => [r.id, r]));
+  const nm = r => r.name || r.id;
+  const hex = x => Number(x).toString(16).padStart(4, '0');
+  const flat = r => { const o = Object.assign({}, r);
+    if(o.vid || o.pid){ o.usb = (o.vid && o.pid) ? hex(o.vid) + ':' + hex(o.pid) : ''; }
+    delete o.vid; delete o.pid; delete o.id; return o; };
+  const out = [];
+  for(const id of new Set([...A.keys(), ...B.keys()])){
+    const x = A.get(id), y = B.get(id);
+    if(!x){ out.push({then: '—', now: nm(y) + ' added'}); continue; }
+    if(!y){ out.push({then: nm(x), now: nm(x) + ' removed'}); continue; }
+    const fx = flat(x), fy = flat(y);
+    for(const f of new Set([...Object.keys(fx), ...Object.keys(fy)])){
+      if(JSON.stringify(fx[f]) === JSON.stringify(fy[f])) continue;
+      const lab = nm(y) + ' · ' + (HIST_FIELD[f] || f) + ': ';
+      out.push({then: lab + histCompact(fx[f], 1), now: lab + histCompact(fy[f], 1)});
+    }
+  }
+  return out.length ? out : null;
+}
+// Then / Now text for one change row (lines joined; shown pre-line).
+function histPair(from, to){
+  const d = histIdDiff(from === HIST_DELETED ? undefined : from, to === HIST_DELETED ? undefined : to);
+  if(d) return [d.map(x => x.then).join('\n'), d.map(x => x.now).join('\n')];
+  return [histValLabel(from), histValLabel(to)];
 }
 function histPathLabel(p){
   const head = p[0], rest = p.slice(1);
@@ -7539,7 +7615,8 @@ function histPathLabel(p){
     tap_hold_by_device:'Tap/hold (device)', layer_keys:'Layer key',
     layer_keys_by_device:'Layer key (device)',
     mod_chords:'Mod chord', combos:'Combo', os_profiles:'OS profile',
-    mapping_groups:'Group', port2_kbd:'Gesture'}[head] || head;
+    mapping_groups:'Group', port2_kbd:'Gesture', devices:'Devices',
+    os_pinned:'OS pinned', active_os:'Active OS'}[head] || String(head).replace(/_/g, ' ');
   return pretty + (rest.length ? ' · ' + rest.join(' · ') : '');
 }
 
@@ -7615,8 +7692,14 @@ function renderRecent(saves){
       ${s.rows.length ? '' : '<div class="muted" style="margin-left:1.2rem">(nothing changed)</div>'}
       ${s.rows.map((r, ri) => `<div style="margin-left:1.2rem;display:flex;gap:.5rem;align-items:baseline">
         <span style="flex:1">${esc(histPathLabel(r.path))}:
-          <span class="muted">${r.big ? '(too large to list)' : esc(recentVal(r, r.from, r.from_absent))}</span>
-          → ${r.big ? '' : esc(recentVal(r, r.to, r.to_absent))}</span>
+          ${(() => {
+            if(r.big && (r.from_recs || r.to_recs)){            // 30.35.13: engine names the records
+              const d = histIdDiff(r.from_recs || [], r.to_recs || []);
+              if(d) return d.map(x => `<div style="white-space:pre-line"><span class="muted">${esc(x.then)}</span> → ${esc(x.now)}</div>`).join('');}
+            if(r.big) return '<span class="muted">(too large to list)</span>';
+            const d = !r.from_absent && !r.to_absent && histIdDiff(r.from, r.to);
+            if(d) return d.map(x => `<div style="white-space:pre-line"><span class="muted">${esc(x.then)}</span> → ${esc(x.now)}</div>`).join('');
+            return `<span class="muted">${esc(recentVal(r, r.from, r.from_absent))}</span> → ${esc(recentVal(r, r.to, r.to_absent))}`; })()}</span>
         ${r.undone ? '<span class="muted">undone</span>'
           : r.big ? '<span class="muted" title="Open that version under Versions kept on the Pi to put it back">—</span>'
           : `<button class="txmini" data-rundo="${si},${ri}" title="Put the value from before this save back">↶ Undo</button>`}
@@ -7710,8 +7793,8 @@ function renderHistoryDiff(seq, oldCfg){
       + '<td><b>Now</b></td><td></td></tr>'
       + rows.map((r,i) => `<tr>
           <td>${esc(histPathLabel(r.path))}</td>
-          <td class="muted">${esc(histValLabel(r.from))}</td>
-          <td>${esc(histValLabel(r.to))}</td>
+          <td class="muted" style="white-space:pre-line">${esc(histPair(r.from, r.to)[0])}</td>
+          <td style="white-space:pre-line">${esc(histPair(r.from, r.to)[1])}</td>
           <td><a class="mlink" data-hrow="${i}" title="put the 'Then' value back">✕</a></td>
         </tr>`).join('') + '</table>';
     el.querySelectorAll('[data-hrow]').forEach(a => a.onclick = () => {
@@ -14766,6 +14849,49 @@ function devMergeInto(srcId,dstId){
   if(editDev===srcId)editDev=null;
   render();
   toast((src.name||src.id)+' is now '+(dst.name||dst.id)+' — ⬆ Save to device; if it does not switch within seconds, unplug and replug it');
+  return true;}
+/* 30.35.14: "Copy mappings from…" -- everything one device has of its own,
+   put onto another: the device-scoped mapping tables (every *_by_device,
+   the present-but-null entries included), its baseline (what each physical
+   key or button IS), per-OS per-device settings (scroll invert), and combos
+   scoped to it (copied, with this device). This device's own entries in
+   those tables are replaced; shared mappings are untouched. The layout is
+   not copied (✎ Layout / "same device as" do that). */
+function devOwnTables(id){
+  const out=[];
+  for(const t of Object.keys(cfg))
+    if((/_by_device$/.test(t)||t==='baseline')&&cfg[t]&&typeof cfg[t]==='object'&&cfg[t][id]!==undefined)
+      out.push({path:[t],n:cfg[t][id]&&typeof cfg[t][id]==='object'?Object.keys(cfg[t][id]).length:1});
+  for(const [os,prof] of Object.entries(cfg.os_profiles||{}))
+    for(const [t,m] of Object.entries(prof||{}))
+      if(m&&typeof m==='object'&&!Array.isArray(m)&&m[id]!==undefined)out.push({path:['os_profiles',os,t],n:1});
+  const combos=Object.entries(cfg.combos||{}).filter(([,c])=>c&&c.dev===id);
+  return {tables:out,combos};}
+function devCopyFromHTML(d){
+  const src=(cfg.devices||[]).filter(x=>x.id!==d.id&&x.kind!=='port2kbd'&&devOwnTables(x.id).tables.length);
+  if(!src.length)return '';
+  return `<div style="margin:0 0 .4rem;font-size:.8rem">Mappings: <select id="palcopy" title="Put another device's own mappings, baseline, per-OS settings and combos onto this one">
+    <option value="">Copy mappings from… ▾</option>${src.map(x=>`<option value="${esc(x.id)}">${esc(x.name||x.id)}</option>`).join('')}</select></div>`;}
+function devCopyMappings(srcId,dstId){
+  const S=(cfg.devices||[]).find(x=>x.id===srcId),D=allDevices().find(x=>x.id===dstId);
+  if(!S||!D)return false;
+  const own=devOwnTables(srcId),mine=devOwnTables(dstId);
+  const nm=p=>p.join(' · ');
+  const lines=own.tables.map(t=>'• '+nm(t.path)+(t.n>1?' ('+t.n+' entries)':''))
+    .concat(own.combos.length?['• '+own.combos.length+' combo'+(own.combos.length>1?'s':'')]:[]);
+  if(!confirm('Copy '+(S.name||S.id)+'\'s mappings onto '+(D.name||D.id)+'?\n\n'+lines.join('\n')
+    +(mine.tables.length||mine.combos.length?'\n\n'+(D.name||D.id)+'\'s own entries in these are replaced'
+      +(mine.tables.length?' (it has '+mine.tables.map(t=>nm(t.path)).join(', ')+')':'')+'.':'')
+    +'\n\nShared mappings are not touched.'))return false;
+  const cp=v=>JSON.parse(JSON.stringify(v));
+  for(const t of own.tables){
+    let node=cfg;for(const k of t.path)node=node[k];
+    node[dstId]=cp(node[srcId]);}
+  for(const [cid,c] of own.combos){
+    const nid=cid+'-'+dstId;
+    cfg.combos[nid]=Object.assign(cp(c),{dev:dstId});}
+  render();
+  toast('copied '+(S.name||S.id)+'\'s mappings to '+(D.name||D.id)+' — ⬆ Save to device to keep them');
   return true;}
 function devSameAsHTML(d){
   const others=(cfg.devices||[]).filter(x=>x.id!==d.id&&x.kind!=='port2kbd');
