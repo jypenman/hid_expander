@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.35.9</title>
+<title>HID Config 30.35.10</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1973,6 +1973,9 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.35.10',items:[
+   {t:'Devices: each device lists its connections (USB, Bluetooth, name), each with a live dot',k:'devices'},
+   {t:'Devices: ✕ on a connection splits it off the device again',k:'devices'}]},
  {v:'30.35.9',items:[
    {t:'Check buttons counts the scroll wheel (Scroll up / Scroll down)',k:'devcards'}]},
  {v:'30.35.8',items:[
@@ -14616,11 +14619,13 @@ function renderDevAttached(){
       }">· ${host}${lat?' '+lat.mean+'ms':''}</span>`:'';
     const how=devMatchHow(d);
     const anyw=how?'':` <span style="color:var(--warn)" title="No name Pin, USB ID or Bluetooth address: this entry takes ANY ${d.kind==='mouse'?'mouse':'keyboard'} that appears, including a new one you plug in. Use “add to existing” on its row under Add a device to tie it to this device's USB ID.">⚠ any ${d.kind==='mouse'?'mouse':'keyboard'}</span>`;
-    h+=`<span class="grouppill" style="cursor:default" title="${esc(how?'Matched by '+how:'')}">${icon} ${esc(d.name||d.id)}${tag}${anyw}${via}
+    h+=`<span class="grouppill" style="cursor:default" title="${esc(how?'Matched by '+how:'')}">${icon} ${esc(d.name||d.id)}${tag}${anyw}${via}${devConnHTML(d,i)}
       ${devSameAsHTML(d)}<a class="mlink" data-devrm="${i}" title="remove this device">✕</a></span>`;});
   h+='</div>';
   host.innerHTML=h;
-  host.querySelectorAll('[data-devrm]').forEach(a=>a.onclick=()=>removeDevice(+a.dataset.devrm));}
+  host.querySelectorAll('[data-devrm]').forEach(a=>a.onclick=()=>removeDevice(+a.dataset.devrm));
+  host.querySelectorAll('[data-devsplit]').forEach(a=>a.onclick=()=>{
+    const [i,k]=a.dataset.devsplit.split(':');devSplit(+i,k);});}
 function renderDevAvail(){
   const host=$('devavail');if(!host)return;
   if(!lastEng){host.innerHTML='<span class="muted" style="font-size:.8rem">Connect to see devices available to add.</span>';return;}
@@ -14781,6 +14786,37 @@ function devAddToExisting(g,d){
   toast((d.name||d.id)+' now also matches USB ID '+id+' — ⬆ Save to device. If another entry is already holding it, unplug it and plug it back in.');}
 // 30.35.5: how an entry finds its device -- shown, since an entry with
 // neither a Pin nor a USB ID takes ANY keyboard (or mouse) that appears.
+/* 30.35.10: every way an entry is reached -- so a connection folded in with
+   "same device as" stays listed under its device, live or not, and can be
+   split off again. Live: a claimed node carries that USB ID (USB), the
+   Bluetooth link is up (Bluetooth), or a claimed node matched by name. */
+function devConnections(d){
+  const hex=x=>Number(x).toString(16).padStart(4,'0');
+  const nodes=((lastEng&&lastEng.all_nodes)||[]).filter(n=>n.device===d.id);
+  const isUsb=n=>d.vid&&d.pid&&+n.vid===+d.vid&&+n.pid===+d.pid;
+  const out=[];
+  if(d.vid&&d.pid)out.push({k:'usb',label:'USB '+hex(d.vid)+':'+hex(d.pid),
+    live:nodes.some(isUsb),n:nodes.filter(isUsb).length});
+  if(d.mac)out.push({k:'mac',label:'Bluetooth '+d.mac,
+    live:typeof btStat==='object'&&btStat[d.mac]===true});
+  if(d.pin)out.push({k:'pin',label:'name “'+d.pin+'”',
+    live:nodes.some(n=>!isUsb(n)&&(n.name||'').toLowerCase().includes(d.pin.toLowerCase())),
+    n:nodes.filter(n=>!isUsb(n)).length});
+  return out;}
+function devConnHTML(d,i){
+  const cs=devConnections(d);if(!cs.length)return '';
+  return '<span style="display:inline-flex;gap:.25rem;margin-left:.3rem;flex-wrap:wrap">'+cs.map(c=>
+    `<span class="pill" style="font-size:.72rem;padding:0 .35rem" title="${c.live?'connected now':'configured, not connected now'}${c.n>1?' — '+c.n+' inputs':''}">`
+    +`<span class="dot ${c.live?'on':''}"></span> ${esc(c.label)}`
+    +(cs.length>1&&c.k!=='pin'?` <a class="mlink" data-devsplit="${i}:${c.k}" title="stop treating this connection as ${esc(d.name||d.id)} (it is then offered under Add a device again)">✕</a>`:'')
+    +'</span>').join('')+'</span>';}
+function devSplit(i,k){
+  const d=(cfg.devices||[])[i];if(!d)return;
+  const lab=(devConnections(d).find(c=>c.k===k)||{}).label||k;
+  if(!confirm('Stop treating '+lab+' as “'+(d.name||d.id)+'”?\n\nIt keeps its other connections. The split-off connection is offered under Add a device again; ⬆ Save to device to keep this.'))return;
+  if(k==='usb'){delete d.vid;delete d.pid;}
+  if(k==='mac')d.mac='';
+  render();toast(lab+' split off — ⬆ Save to device to keep it');}
 function devMatchHow(d){
   const hex=x=>Number(x).toString(16).padStart(4,'0');
   const a=[];
