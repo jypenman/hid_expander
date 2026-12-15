@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.35.6</title>
+<title>HID Config 30.35.7</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1973,6 +1973,10 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.35.7',items:[
+   {t:'✎ Layout: ✓ Check buttons against this wireframe — press every button and see each tick off',k:'devcards'},
+   {t:'Check buttons names the device each press arrived as, and offers to merge a separate entry',k:'devcards'},
+   {t:'Check buttons lists presses that are not on the wireframe',k:'devcards'}]},
  {v:'30.35.6',items:[
    {t:'Devices: “same device as…” on each device and in its ✎ Layout panel',k:'devices'},
    {t:'A connected device no longer sits under “Not connected”',k:'wf-disconnected'},
@@ -5757,7 +5761,37 @@ function lcapElement(s,x,y){
       +'pressing '+l+', so it is shown here but cannot be remapped.'};}
 function _layBottom(lay){
   return lay.keys.length?Math.round((Math.max(...lay.keys.map(k=>k.y+(k.h||1)))+0.25)*4)/4:0;}
+/* 30.35.7: "Check buttons" -- press every button of a device (typically
+   a new connection of one you have) and see each one tick off against THIS
+   wireframe, which device id it arrived as, and anything not on it. Reads
+   the Pi's stream from ANY device: the point is to test one device against
+   another's profile. Writes nothing. */
+let _lchk=null;
+function _lchkTestable(lay){
+  return lay.keys.map((k,i)=>({k,i})).filter(({k})=>!k.ghost&&!k.note&&(k.btn!=null||k.u!=null));}
+function _lchkLabel(k){
+  return k.label||(k.btn!=null?btnLabel(k.btn):(KEYS[k.u]||MODS[k.u]||usageName(k.u)));}
+function layoutCheckHtml(){
+  const d=allDevices().find(x=>x.id===_lchk.dev);if(!d)return '';
+  const lay=editableLayout(d),els=_lchkTestable(lay);
+  const left=els.filter(({i})=>!_lchk.hit[i]);
+  const devs=Object.keys(_lchk.from);
+  const foreign=devs.filter(x=>x!==d.id);
+  const nm=id=>{const x=allDevices().find(y=>y.id===id);return x?(x.name||id):id;};
+  return `<div style="font-size:.78rem">⏺ <b>Checking against ${esc(d.name||d.id)}</b> — press every button once.
+    <b>${els.length-left.length} of ${els.length}</b> confirmed.</div>
+    ${devs.length?`<div style="font-size:.74rem;margin:.25rem 0">Arrived as: ${devs.map(x=>`<span class="pill">${esc(nm(x))} ×${_lchk.from[x]}</span>`).join(' ')}</div>`:''}
+    ${foreign.map(x=>`<div class="hl" style="font-size:.74rem;margin:.25rem 0;padding:.3rem">⚠ These presses arrived as <b>${esc(nm(x))}</b>, a separate device entry,
+      so ${esc(d.name||d.id)}'s remaps and mappings do <b>not</b> apply to them.
+      ${(cfg.devices||[]).some(y=>y.id===x)?`<button data-lchkmerge="${esc(x)}" style="margin-top:.2rem">Make it the same device as ${esc(d.name||d.id)}</button>`:''}</div>`).join('')}
+    <div style="font-size:.74rem;max-height:7rem;overflow:auto;margin:.25rem 0">${
+      left.length?'Not pressed yet: '+left.map(({k})=>`<span class="pill">${esc(_lchkLabel(k))}</span>`).join(' ')
+        :'<b>✓ Every button on this wireframe arrived.</b>'}</div>
+    ${_lchk.extra.length?`<div style="font-size:.74rem;margin:.25rem 0">Not on this wireframe: ${
+      _lchk.extra.map(x=>`<span class="pill" style="opacity:.8">${esc(x)}</span>`).join(' ')}</div>`:''}
+    <button id="lchkdone" style="width:100%">✓ Done checking</button>`;}
 function layoutCaptureHtml(){
+  if(_lchk)return layoutCheckHtml();
   if(_lcap){
     const all=[..._lcap.slots,...(_lcap.cur.length?[_lcap.cur]:[])];
     return `<div class="muted" style="font-size:.74rem">⏺ Capturing from the Pi — press each key, then <b>${esc(_lcap.delim[2])}</b>.
@@ -5774,6 +5808,7 @@ function layoutCaptureHtml(){
       Add any key or button I press that isn't on this layout</label>
     <select id="lcapdelim" style="width:100%;margin-top:.3rem" title="what separates one key from the next">${
         LCAP_DELIMS.map(d=>`<option value="${d[0]}${d[1]}" ${d===cur?'selected':''}>between keys: ${esc(d[2])}</option>`).join('')}</select>
+    <button id="lchkgo" style="width:100%;margin-top:.3rem" title="Press every button of the device -- or of a new connection of it -- and see each tick off against this wireframe, and which device it arrived as. Changes nothing.">✓ Check buttons against this wireframe</button>
     <button id="lcapgo" style="width:100%;margin-top:.3rem" title="Press keys (media keys, chords, mouse buttons) one after another with the chosen key between them; each becomes an element, in order, in a new row — named as the Pi names it">⏺ Capture keys</button>
     <div class="muted" style="font-size:.72rem;margin-top:.2rem">Capture reads the Pi (it turns Show key
       presses on while it runs), so it sees every key, media key and mouse button the device sends,
@@ -5785,6 +5820,17 @@ function bindLayoutCapture(d,lay){
   // 29.20.1: Capture in order reads only the Pi's stream, turning Show key
   // presses on while it runs (and off after, if it turned it on).
   const keysOff=c=>{if(c&&c.startedKeys&&_showKeysState>0){_showKeysState=2;$('showkeys').click();}};
+  if($('lchkgo'))$('lchkgo').onclick=()=>{
+    if(!device){toast('Check buttons reads the Pi — connect first',true);return;}
+    editMulti.clear();editSel=null;
+    let started=false;
+    if(_showKeysState!==2){_showKeysState=1;$('showkeys').click();started=true;}
+    _lchk={dev:d.id,hit:{},from:{},extra:[],down:new Set(),t0:Date.now(),startedKeys:started};
+    render();};
+  if($('lchkdone'))$('lchkdone').onclick=()=>{keysOff(_lchk);_lchk=null;render();};
+  document.querySelectorAll('[data-lchkmerge]').forEach(b=>b.onclick=()=>{
+    const src=b.dataset.lchkmerge,c=_lchk;
+    if(devMergeInto(src,d.id)&&c){c.from={};c.hit={};c.extra=[];render();}});
   if($('lcapgo'))$('lcapgo').onclick=()=>{
     if(!device){toast('Capture keys reads the Pi — connect first',true);return;}
     editMulti.clear();editSel=null;     // so Delete/Backspace are keys, not "remove"
@@ -5811,6 +5857,20 @@ function bindLayoutCapture(d,lay){
 // ev = {u} or {b}, down, dev ('' = this browser, which knows no device).
 function layoutKeyEvent(ev){
   if(!editDev||!cfg)return false;
+  if(_lchk&&_lchk.dev===editDev){
+    // any device's presses count here: testing one device against another's
+    // wireframe is the point. The browser's own copy (dev '') is ignored.
+    const c=_lchk;if(!ev.dev)return true;
+    if(ev.b===1&&Date.now()-c.t0<700)return true;     // the click on ✓ Check
+    if(!ev.down)return true;
+    c.from[ev.dev]=(c.from[ev.dev]||0)+1;
+    const d=allDevices().find(x=>x.id===c.dev);
+    const lay=d&&editableLayout(d);
+    const i=lay?lay.keys.findIndex(k=>!k.ghost&&!k.note&&(ev.b!=null?k.btn===ev.b:k.u===ev.u)):-1;
+    if(i>=0)c.hit[i]=(c.hit[i]||0)+1;
+    else{const l=ev.b!=null?btnLabel(ev.b):(KEYS[ev.u]||MODS[ev.u]||usageName(ev.u));
+      if(!c.extra.includes(l))c.extra.push(l);}
+    renderPalette();return true;}
   if(ev.dev&&ev.dev!==editDev)return false;   // another device's keys
   const d=allDevices().find(x=>x.id===editDev);if(!d)return false;
   if(_lcap){
