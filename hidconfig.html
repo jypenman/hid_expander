@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.35.7</title>
+<title>HID Config 30.35.9</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1973,6 +1973,12 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.35.9',items:[
+   {t:'Check buttons counts the scroll wheel (Scroll up / Scroll down)',k:'devcards'}]},
+ {v:'30.35.8',items:[
+   {t:'Check buttons: an unexpected press asks you to click the element it belongs to',k:'devcards'},
+   {t:'✎ Layout palette: 💾 Save layout and ✕ at the top right',k:'devcards'},
+   {t:'Check buttons works with a mouse: Capture is off for a device with a pointer',k:'devcards'}]},
  {v:'30.35.7',items:[
    {t:'✎ Layout: ✓ Check buttons against this wireframe — press every button and see each tick off',k:'devcards'},
    {t:'Check buttons names the device each press arrived as, and offers to merge a separate entry',k:'devcards'},
@@ -5616,6 +5622,7 @@ function bindEditKey(el,d,idx){
   if(editMulti.has(idx))el.classList.add('multisel');
   el.onpointerdown=e=>{
     e.preventDefault();
+    if(_lchk&&_lchk.assign){lchkAssign(idx);return;}       // 30.35.8
     try{el.setPointerCapture(e.pointerId);}catch(_){}
     const lay=editableLayout(d),unit=lay.unit||40,k=lay.keys[idx];
     const sx=e.clientX,sy=e.clientY,ox=k.x,oy=k.y;let moved=false;
@@ -5677,9 +5684,14 @@ function bindEditKey(el,d,idx){
    crashed page from leaving the keyboard dead. Paused while a text box has
    focus, so typing a label still works. */
 let _capOn=true,_capSent=null;
+// 30.35.8: never for a device with a pointer -- Capture holds back its
+// clicks too, so the mouse you are editing with could not click the page.
+function capturePointerDev(id){
+  const d=allDevices().find(x=>x.id===id);
+  return !!(d&&(d.kind==='mouse'||((lastEng&&lastEng.all_nodes)||[]).some(n=>n.device===id&&n.role==='pointer')));}
 function captureWanted(){
   const a=document.activeElement;
-  return !!(editDev&&_capOn&&device&&document.hasFocus()
+  return !!(editDev&&_capOn&&!capturePointerDev(editDev)&&device&&document.hasFocus()
     &&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'));}
 function captureTick(){
   try{
@@ -5696,7 +5708,7 @@ document.addEventListener('focusout',()=>setTimeout(captureTick,0));
 let _wfSnap=null;
 
 function toggleEdit(id){
-  editMulti.clear();_lcap=null;_typeAddRow=null;   // 29.18
+  editMulti.clear();_lcap=null;_lchk=null;_typeAddRow=null;   // 29.18
   if(editDev===id){
     editDev=null;editSel=null;_wfSnap=null;captureTick();   // 30.35
     if(device)putFile(2,layouts||{});
@@ -5768,9 +5780,49 @@ function _layBottom(lay){
    another's profile. Writes nothing. */
 let _lchk=null;
 function _lchkTestable(lay){
-  return lay.keys.map((k,i)=>({k,i})).filter(({k})=>!k.ghost&&!k.note&&(k.btn!=null||k.u!=null));}
+  return lay.keys.map((k,i)=>({k,i})).filter(({k})=>!k.ghost&&!k.note&&(k.btn!=null||k.u!=null||k.wheel));}
 function _lchkLabel(k){
+  if(k.wheel&&k.btn==null&&k.u==null)return k.label||'Scroll wheel';
   return k.label||(k.btn!=null?btnLabel(k.btn):(KEYS[k.u]||MODS[k.u]||usageName(k.u)));}
+// What a press or element resolves to through this device's baseline (the
+// identity stage): keys by usage, buttons by "btn:<evdev>" / "btnkey:<evdev>".
+// 0 = deliberately disabled (e.g. the D half of the E9's LWin+D).
+function _lchkCanon(dev,x){
+  const bl=((cfg.baseline||{})[dev])||{};
+  if(x.b!=null){const c=BTN_EVDEV[x.b];
+    if(c!=null&&bl['btnkey:'+c]!=null&&bl['btnkey:'+c]!==0)return 'k'+bl['btnkey:'+c];
+    if(c!=null&&bl['btn:'+c]!=null)return bl['btn:'+c]===0?0:'b'+bl['btn:'+c];
+    return 'b'+x.b;}
+  const v=bl[String(x.u)];
+  if(v===0)return 0;
+  return 'k'+(v!=null?v:x.u);}
+function _lchkFind(dev,lay,x){
+  const c=_lchkCanon(dev,x);if(c===0)return {off:true,i:-1};
+  let i=lay.keys.findIndex(k=>!k.ghost&&!k.note&&(k.btn!=null||k.u!=null)
+    &&_lchkCanon(dev,k.btn!=null?{b:k.btn}:{u:k.u})===c);
+  // a scroll with no Scroll up/down element of its own ticks the wheel
+  if(i<0&&(x.b===20||x.b===21))i=lay.keys.findIndex(k=>k.wheel&&!k.ghost);
+  return {off:false,i};}
+/* "This press belongs to that element": written to the device's baseline,
+   the stage that gives a physical input its identity, so every mapping of
+   the element now follows the press. */
+function lchkAssign(idx){
+  const c=_lchk;if(!c||!c.assign)return;
+  const d=allDevices().find(x=>x.id===c.dev);const lay=d&&editableLayout(d);
+  const k=lay&&lay.keys[idx];if(!k)return;
+  const a=c.assign,tgt=_lchkCanon(d.id,k.btn!=null?{b:k.btn}:{u:k.u});
+  if(tgt===0){toast('that element is disabled on this device — pick another',true);return;}
+  let key=null,val=null;
+  if(a.u!=null&&tgt[0]==='k'){key=String(a.u);val=+tgt.slice(1);}
+  else if(a.b!=null&&BTN_EVDEV[a.b]!=null){
+    key=(tgt[0]==='k'?'btnkey:':'btn:')+BTN_EVDEV[a.b];val=+tgt.slice(1);}
+  else{toast('a key cannot become a mouse button — pick a key element',true);return;}
+  if(!confirm('Make '+a.label+' act as “'+_lchkLabel(k)+'” on '+(d.name||d.id)+'?\n\n'
+    +'It takes on everything that element does (its remaps and mappings). Written to the device\'s baseline; ⬆ Save to device to keep it.'))return;
+  cfg.baseline=cfg.baseline||{};cfg.baseline[d.id]=cfg.baseline[d.id]||{};
+  cfg.baseline[d.id][key]=val;
+  c.hit[idx]=(c.hit[idx]||0)+1;c.extra=c.extra.filter(x=>x.label!==a.label);c.assign=null;
+  render();toast(a.label+' → '+_lchkLabel(k)+' — ⬆ Save to device to keep it');}
 function layoutCheckHtml(){
   const d=allDevices().find(x=>x.id===_lchk.dev);if(!d)return '';
   const lay=editableLayout(d),els=_lchkTestable(lay);
@@ -5787,8 +5839,11 @@ function layoutCheckHtml(){
     <div style="font-size:.74rem;max-height:7rem;overflow:auto;margin:.25rem 0">${
       left.length?'Not pressed yet: '+left.map(({k})=>`<span class="pill">${esc(_lchkLabel(k))}</span>`).join(' ')
         :'<b>✓ Every button on this wireframe arrived.</b>'}</div>
-    ${_lchk.extra.length?`<div style="font-size:.74rem;margin:.25rem 0">Not on this wireframe: ${
-      _lchk.extra.map(x=>`<span class="pill" style="opacity:.8">${esc(x)}</span>`).join(' ')}</div>`:''}
+    ${_lchk.assign?`<div class="hl" style="font-size:.78rem;margin:.25rem 0;padding:.3rem">Unexpected: <b>${esc(_lchk.assign.label)}</b> —
+      <b>click the element on the wireframe</b> this button should be.
+      <a class="mlink" id="lchkskip">skip</a></div>`:''}
+    ${_lchk.extra.length?`<div style="font-size:.74rem;margin:.25rem 0">Not on this wireframe (click one to place it): ${
+      _lchk.extra.map((x,j)=>`<span class="pill" data-lchkx="${j}" style="cursor:pointer;opacity:.85">${esc(x.label)}</span>`).join(' ')}</div>`:''}
     <button id="lchkdone" style="width:100%">✓ Done checking</button>`;}
 function layoutCaptureHtml(){
   if(_lchk)return layoutCheckHtml();
@@ -5828,6 +5883,9 @@ function bindLayoutCapture(d,lay){
     _lchk={dev:d.id,hit:{},from:{},extra:[],down:new Set(),t0:Date.now(),startedKeys:started};
     render();};
   if($('lchkdone'))$('lchkdone').onclick=()=>{keysOff(_lchk);_lchk=null;render();};
+  if($('lchkskip'))$('lchkskip').onclick=()=>{if(_lchk){_lchk.assign=null;renderPalette();}};
+  document.querySelectorAll('[data-lchkx]').forEach(s=>s.onclick=()=>{
+    if(_lchk){_lchk.assign=_lchk.extra[+s.dataset.lchkx]||null;renderPalette();}});
   document.querySelectorAll('[data-lchkmerge]').forEach(b=>b.onclick=()=>{
     const src=b.dataset.lchkmerge,c=_lchk;
     if(devMergeInto(src,d.id)&&c){c.from={};c.hit={};c.extra=[];render();}});
@@ -5866,10 +5924,13 @@ function layoutKeyEvent(ev){
     c.from[ev.dev]=(c.from[ev.dev]||0)+1;
     const d=allDevices().find(x=>x.id===c.dev);
     const lay=d&&editableLayout(d);
-    const i=lay?lay.keys.findIndex(k=>!k.ghost&&!k.note&&(ev.b!=null?k.btn===ev.b:k.u===ev.u)):-1;
-    if(i>=0)c.hit[i]=(c.hit[i]||0)+1;
+    const f=lay?_lchkFind(c.dev,lay,ev):{off:false,i:-1},i=f.i;
+    if(f.off){}                                         // disabled here: expected silence
+    else if(i>=0)c.hit[i]=(c.hit[i]||0)+1;
     else{const l=ev.b!=null?btnLabel(ev.b):(KEYS[ev.u]||MODS[ev.u]||usageName(ev.u));
-      if(!c.extra.includes(l))c.extra.push(l);}
+      const x=ev.b!=null?{b:ev.b,label:l}:{u:ev.u,label:l};
+      if(!c.extra.some(y=>y.label===l))c.extra.push(x);
+      c.assign=x;}
     renderPalette();return true;}
   if(ev.dev&&ev.dev!==editDev)return false;   // another device's keys
   const d=allDevices().find(x=>x.id===editDev);if(!d)return false;
@@ -5929,14 +5990,16 @@ function renderPalette(){
     .map(([u,n])=>`<option value="${u}">${esc(n)}</option>`).join('');
   const selKind=selk?(selk.wheel?'wheel':selk.stepper?'stepper':selk.pad?'pad':(selk.btn!=null?'btn':'key')):null;
   const selLabel=selk?(selk.label||MODS[selk.u]||KEYS[selk.u]||selKind):'';
-  p.innerHTML=`<h3>✎ ${esc(d.name)}</h3>
+  p.innerHTML=`<div style="display:flex;align-items:center;gap:.3rem"><h3 style="flex:1;margin:0">✎ ${esc(d.name)}</h3>
+    <button id="palsave" class="primary" title="keep these layout changes and leave the editor">💾 Save layout</button>
+    <button id="palx" title="discard the layout changes made since ✎ Layout, and leave the editor">✕</button></div>
   <div class="muted" style="font-size:.74rem;margin-bottom:.3rem">Drag to reposition
   (¼-unit snap; drag above the top to push the rest down) · click to select ·
   <b>drag on empty space</b> to marquee-select · shift-click to extend ·
   <b>Delete</b> removes the selection${editMulti.size?` · <b>${editMulti.size} selected</b>`:''}</div>
   <label style="display:flex;align-items:center;gap:.35rem;margin:0 0 .4rem"
     title="While this page has focus, this device's keys and buttons reach the page (to add, find or try them) and not the computer. Typing in a text box here still goes through. The Pi lets go by itself within seconds if the page stops asking -- closed, crashed or in the background.">
-    <input type="checkbox" id="palcap" ${_capOn?'checked':''}> 🎯 Capture: keys reach this page, not the computer</label>
+    <input type="checkbox" id="palcap" ${_capOn&&!capturePointerDev(d.id)?'checked':''} ${capturePointerDev(d.id)?'disabled':''}> 🎯 Capture: keys reach this page, not the computer${capturePointerDev(d.id)?' <span class="muted">(off for a mouse: it would hold back your clicks)</span>':''}</label>
   <div style="margin:0 0 .4rem;font-size:.8rem">Another connection of a device you have? ${devSameAsHTML(d)||'<span class="muted">(no other devices)</span>'}</div>
   <label>Add element</label>
   <div style="display:flex;gap:.4rem">
@@ -6052,6 +6115,8 @@ function renderPalette(){
     applyFintieRows(lay);editSel=null;editMulti.clear();render();
     toast('Fintie mode rows added — 💾 Save layout to keep them');};
   bindLayoutCapture(d,lay);
+  if($('palsave'))$('palsave').onclick=()=>{_lchk=null;toggleEdit(d.id);};
+  if($('palx'))$('palx').onclick=()=>{_lchk=null;cancelEdit();};
   if(selAll.length){
     const setAll=(id,f,dflt)=>{$(id).onchange=()=>{const raw=$(id).value;if(raw==='')return;
       const v=+raw;selAll.forEach(k=>f(k,isFinite(v)?v:dflt));render();};};
@@ -16202,6 +16267,8 @@ function liveRaw(txt){
   const wm=txt.match(/^wheel delta=(-?\d+)(?: dev=(\S+))?/);
   if(wm){
     const dev=wm[2]||'';
+    // 30.35.9: Check buttons counts a scroll as Scroll up / Scroll down
+    if(_lchk&&dev&&+wm[1])layoutKeyEvent({b:+wm[1]>0?20:21,down:true,dev});
     const sel=dev?`.devcard[data-dev="${dev}"] .key[data-wheel]`:'.key[data-wheel]';
     let els=[...document.querySelectorAll(sel)];
     if(!els.length)els=[...document.querySelectorAll('.key[data-wheel]')];
