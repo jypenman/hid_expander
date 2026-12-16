@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.35.17</title>
+<title>HID Config 30.35.18</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1974,6 +1974,9 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'30.35.18',items:[
+   {t:'Roadmap: each area has its own colour',k:'rmsec'},
+   {t:'Roadmap: items grouped by area inside each release, each group collapsible',k:'rmsec'}]},
  {v:'30.35.17',items:[
    {t:'Changes → Roadmap: ⧉ Own window — the roadmap in a window of its own, to try things in the page while answering',k:'rmsec'}]},
  {v:'30.35.16',items:[
@@ -12297,6 +12300,15 @@ function renderChangelog(){
    is surfaced at apply time. URGENT is set only here. */
 let rmData=null,rmPending=[],rmNewN=0;
 const RM_AREAS=['UI IN GENERAL','MAPPING','EXPANSIONS','MACROS','OS','BLUETOOTH','TEXT TRANSFORM','CHANGES','USAGE','COPY/PASTE','MISC / ENGINE'];
+/* 30.35.18: each area its own colour (a hue; the border and the area tag
+   use it, so it reads in light and dark), and within a release the items
+   fall into collapsible groups by area. Which groups are closed is kept in
+   this browser (hc.rmgrp), never in the config. */
+function rmAreaColor(a){const i=RM_AREAS.indexOf(a);
+  return i<0?'rgba(128,128,128,.7)':`hsl(${Math.round(i*360/RM_AREAS.length)},65%,50%)`;}
+function rmGrpClosed(){try{return new Set(JSON.parse(localStorage.getItem('hc.rmgrp')||'[]'));}catch(_){return new Set();}}
+function rmGrpSet(k,closed){const s=rmGrpClosed();if(closed)s.add(k);else s.delete(k);
+  try{localStorage.setItem('hc.rmgrp',JSON.stringify([...s]));}catch(_){}}
 const RM_KINDS=['BUG','TWEAK','NEW_FEATURE'];
 function rmLoad(){if(!device){toast('connect first',true);return;}
   $('rmhint').textContent='loading…';pfCmd('roadmap');}
@@ -12364,6 +12376,17 @@ function rmPopOut(){
   w.addEventListener('pagehide',()=>{if(rmWin===w)rmWin=null;});
   rmWin=w;renderRoadmap();}
 window.addEventListener('pagehide',()=>{try{if(rmWin)rmWin.close();}catch(_){}});
+// A release's items, grouped by area in the order areas first appear (one
+// area, or a single item: no grouping). New items stay with their area.
+function rmGroups(r,row,closed){
+  const order=[],by={};
+  for(const it of r.items){const a=it.area||'OTHER';if(!by[a]){by[a]=[];order.push(a);}by[a].push(it);}
+  if(order.length<2)return r.items.map(row).join('');
+  return order.map(a=>{const k=r.rel+'|'+a,its=by[a],nb=its.filter(x=>x.blocked).length;
+    return `<details data-rmgrp="${esc(k)}" ${closed.has(k)?'':'open'} style="margin:.2rem 0 .2rem .3rem">
+      <summary style="cursor:pointer;font-size:.76rem;color:${rmAreaColor(a)};font-weight:600">${esc(a)}
+        <span class="muted" style="font-weight:400">· ${its.length}${nb?` · ${nb} waiting on you`:''}</span></summary>
+      ${its.map(row).join('')}</details>`;}).join('');}
 function renderRoadmap(){
   _rmRender(document,'rm');
   if(rmWin&&!rmWin.closed)_rmRender(rmWin.document,'rmpop');}
@@ -12373,6 +12396,7 @@ function _rmRender(doc,mselName){
   const v=rmView();
   if(!v){el.innerHTML='';if(cnt)cnt.textContent='';return;}
   const n=v.releases.reduce((a,r)=>a+r.items.length,0);
+  const closed=rmGrpClosed();
   if(cnt)cnt.textContent=`· ${n} open in ${v.releases.length}${rmPending.length?` · ${rmPending.length} change${rmPending.length>1?'s':''} waiting for the next push`:''}`;
   const chip=(t,on,attr,tip)=>`<span class="pill" ${attr} title="${esc(tip||'')}" style="padding:0 .4rem;font-size:.7rem;cursor:pointer;${on?'background:var(--hi);color:#fff;border-color:var(--hi)':''}">${esc(t)}</span>`;
   const row=it=>{
@@ -12380,12 +12404,12 @@ function _rmRender(doc,mselName){
     const other=(it.tags||[]).filter(t=>t!=='AUTONOMOUS'&&t!=='URGENT');
     const long=it.text.length>260;
     return `<div class="rmitem" data-rmid="${esc(it.id)}" ${it.isNew?'':'draggable="true"'}
-        style="border:1px solid var(--line);border-radius:6px;padding:.3rem .45rem;margin:.25rem 0;${it.isNew?'border-style:dashed':''}">
+        style="border:1px solid var(--line);border-left:4px solid ${rmAreaColor(it.area)};border-radius:6px;padding:.3rem .45rem;margin:.25rem 0;${it.isNew?'border-style:dashed':''}">
       <div style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center">
         ${it.isNew?'<span class="muted" title="added in this page; editable after the next push">new</span>'
           :`<a class="mlink" data-rmprio="${esc(it.id)}" title="priority: click to change" style="color:var(--warn);letter-spacing:-1px">${st}</a>`}
         <span title="${it.blocked?'waiting on you':'open'}">${it.blocked?'⛔':'☐'}</span>
-        ${it.area?`<code style="font-size:.7rem">${esc(it.area)}</code>`:''}${it.kind?`<code style="font-size:.7rem">${esc(it.kind)}</code>`:''}
+        ${it.area?`<code style="font-size:.7rem;color:${rmAreaColor(it.area)};font-weight:600">${esc(it.area)}</code>`:''}${it.kind?`<code style="font-size:.7rem">${esc(it.kind)}</code>`:''}
         ${other.map(t=>`<code style="font-size:.7rem">${esc(t)}</code>`).join('')}
         <span class="muted" style="font-size:.72rem">${esc(it.date||'')}</span>
         ${it.isNew?'':chip('AUTONOMOUS',(it.tags||[]).includes('AUTONOMOUS'),`data-rmtag="AUTONOMOUS" data-id="${esc(it.id)}"`,'needs no decision from you')
@@ -12408,7 +12432,8 @@ function _rmRender(doc,mselName){
         <select data-rmkind>${RM_KINDS.map(a=>`<option>${esc(a)}</option>`).join('')}</select>
         <input type="text" data-rmtext placeholder="what it should do" style="flex:1;min-width:14rem">
         <button class="txmini" data-rmaddgo="${esc(r.rel)}">Add</button></div>
-      ${r.items.map(row).join('')}</div>`).join('');
+      ${rmGroups(r,row,closed)}</div>`).join('');
+  el.querySelectorAll('details[data-rmgrp]').forEach(d=>d.addEventListener('toggle',()=>rmGrpSet(d.dataset.rmgrp,!d.open)));
   el.querySelectorAll('[data-rmprio]').forEach(a=>a.onclick=()=>{const [r,i]=rmFind(v,a.dataset.rmprio);
     rmSend({op:'prio',id:a.dataset.rmprio,p:((r.items[i].prio||0)+1)%4});});
   el.querySelectorAll('[data-rmtag]').forEach(a=>a.onclick=()=>{const [r,i]=rmFind(v,a.dataset.id);
