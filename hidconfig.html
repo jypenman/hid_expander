@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 30.35.18</title>
+<title>HID Config 31.0</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -744,6 +744,8 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
     <span id="focuschip" style="display:none;font-size:.8rem;border:1.5px solid var(--hi);border-radius:999px;padding:.05rem .45rem;white-space:nowrap"></span>
   </div>
 </div>
+<!-- 31.0: an input no entry claims (it is not used until you add it) -->
+<div id="newdevnote" data-uikey="newdev" style="display:none;border:1px solid var(--warn);border-radius:8px;padding:.35rem .7rem;margin:.4rem 0;font-size:.82rem"></div>
 <div id="svcwarn" style="display:none;border:2px solid var(--err);border-radius:10px;
   padding:.6rem .9rem;margin:.5rem 0;font-size:.85rem">
   <b>⚠ Connected over USB, but the Pi isn't answering config requests.</b><br>
@@ -867,6 +869,7 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
  <details id="devsection" data-uikey="devices" style="margin:.2rem 0 .5rem">
    <summary style="cursor:pointer;font-weight:600">🖧 Devices <span class="muted" id="devsummary" style="font-weight:400;font-size:.8rem"></span></summary>
    <div style="padding:.5rem 0">
+     <div data-uikey="devwhich" style="font-size:.78rem;margin-bottom:.3rem"><button class="txmini" id="devwhich" title="Press a key or click a button on the device in your hand: its entry lights up. Only devices Pi1 is using can answer; one that is not in use is listed under Available.">🔍 Which device is this?</button> <span id="devwhichmsg" class="muted"></span></div>
      <div id="devattached"></div>
      <div id="devavail" style="margin-top:.6rem"></div>
      <details id="devadvanced" data-uikey="devadv" style="margin-top:.7rem">
@@ -1510,6 +1513,10 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
     </div>
     <!-- 30.28: regex rules the engine could not compile or found slow -->
     <div id="rxwarn" style="display:none;color:var(--warn);font-size:.78rem;margin:.3rem 0"></div>
+    <!-- 31.0: encrypted sets -- lock all, and when unlocked sets lock again -->
+    <!-- 31.0: sets kept in a folder on this computer, sent to Pi1's memory only -->
+    <div id="localsets" data-uikey="localsets" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;font-size:.78rem;margin:.3rem 0"></div>
+    <div id="setlockbar" data-uikey="setlock" style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;font-size:.78rem;margin:.3rem 0"></div>
     <div id="setlist" class="pills"></div>
     <div id="setdescwrap" style="display:none;margin:.4rem 0">
       <label for="setdesc">Description of this set <span class="muted">— what it
@@ -1974,6 +1981,24 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.0',items:[
+   {t:'Expansions: 📁 Use sets from a folder on this computer — sent to Pi1\'s memory on each connect, never stored on it',k:'localsets'},
+   {t:'OS: the computer\'s OS switches the engine at once, no Save; and Pi1 now hears a Mac on USB (IPv6)',k:'osdetected'},
+   {t:'✎ Layout: ⏸ Remaps off for this device while editing — keys reach the computer as themselves',k:'palraw'},
+   {t:'✎ Layout: 🅵 What keys do with Fn… — record them, then click Fn on the wireframe to see them',k:'fnview'},
+   {t:'Devices: 🔍 Which device is this? — press a key and its entry lights up',k:'devwhich'},
+   {t:'Devices: a USB ID column, and a notice at the top when a keyboard or mouse nobody uses is plugged in',k:'newdev'},
+   {t:'Devices: a new mouse starts with a plain Mouse wireframe, not a keyboard',k:'devcards'},
+   {t:'Floating window: clip slots flash when they copy, look like buttons, take dropped text, and ＋ adds more',k:'focuschip'},
+   {t:'Expansions: 2026-12-15 - 3 = gives 2026-12-12 (date ± days; date − date = days)',k:'exptable'},
+   {t:'Undo no longer grows without end on a page left open for days',k:'log'}]},
+ {v:'30.35.20',items:[
+   {t:'Expansions: 🔒 Encrypt… a set — stored AES-256 encrypted on Pi1, opened with a passphrase',k:'setlock'},
+   {t:'Expansions: 🔓 Unlock / 🔒 Lock each set, and 🔒 Lock all',k:'setlock'},
+   {t:'Expansions: choose when unlocked sets lock again — page closes (default), no typing for N min, Active OS changes',k:'setlock'}]},
+ {v:'30.35.19',items:[
+   {t:'Floating window: the HID Note box grows with what you type',k:'focuschip'},
+   {t:'Devices: a device added here says "not saved yet — ⬆ Save to device to start using it" on its own card',k:'devcards'}]},
  {v:'30.35.18',items:[
    {t:'Roadmap: each area has its own colour',k:'rmsec'},
    {t:'Roadmap: items grouped by area inside each release, each group collapsible',k:'rmsec'}]},
@@ -2949,7 +2974,7 @@ function onReport(e){
     if(txt.startsWith('ST:')){liveState(txt.slice(3));return;}   // 29.4
     if(txt.startsWith('OUT:')){const raw=txt.slice(4);log(annotate(raw),'tx','outlog');liveOut(raw);}
     else if(NOTICE_RX.test(txt))log(txt,'ev','linklog');   // 24.9
-    else{log(annotate(txt),'ev','log');liveRaw(txt);}}
+    else{log(annotate(txt),'ev','log');liveRaw(txt);devWhichSee(txt);}}
   else if(t===CFG_BEGIN){rxTotal=d[1]|(d[2]<<8)|(d[3]<<16)|(d[4]<<24);rxGot={};
     _readPoke();}
   else if(t===CFG_CHUNK){rxGot[d[1]|(d[2]<<8)]=d.slice(4,4+d[3]);
@@ -3217,6 +3242,7 @@ $('connect').onclick=async()=>{
   setTimeout(()=>btCmd('list',true),1500);   // primes MAC dropdowns + status chips
   setTimeout(()=>getFile(3),1900);           // engine status -> adopt built-ins
   setTimeout(()=>getFile(4),2300);           // expansion sets bundle
+  setTimeout(()=>localSetsSend(false),3200);  // 31.0: sets from a folder here
   setTimeout(()=>getFile(5),2700);           // 19.6: addition packs
   setTimeout(()=>getFile(6),3100);           // 19.8 / 20.6: Copy/Paste and
                                              // Text Transform storage load
@@ -3358,9 +3384,10 @@ function updateCurProf(){
 function pfResult(text){
   // 30.2: an ack only. It used to fall through to the profile-list branch
   // below and replace the profile list with "MWTEST sent".
-  if(/^(MWTEST|TYPETEST|MACROTEST|CAPTURE) sent$/.test(text))return;   // 30.35: + CAPTURE
+  if(/^(MWTEST|TYPETEST|MACROTEST|CAPTURE|SETOS|RAWPASS) sent$/.test(text))return;   // 30.35: + CAPTURE; 31.0: + SETOS, RAWPASS
   if(text.startsWith('BACKUPS')){renderBackups(text.split('\n').slice(1));return;}
   if(text.startsWith('NOTE ')){qnoteDone(text);return;}                   // 29.2.2
+  if(text.startsWith('SETLOCK ')){setLockResult(text);return;}            // 31.0
   if(rmResult(text))return;                                               // 29.29
   if(text.startsWith('HISTORY')){renderHistory(text.split('\n').slice(1));return;}
   if(text.startsWith('APMHIST')){                                        // 30.16
@@ -4687,6 +4714,16 @@ function ansiLayout(){
   keys.push({u:0x52,x:14.1,y:3*1.12,w:1},{u:0x50,x:13.05,y:4*1.12,w:1},
             {u:0x51,x:14.1,y:4*1.12,w:1},{u:0x4f,x:15.15,y:4*1.12,w:1});
   return{unit:38,keys};}
+/* 31.0: a plain mouse -- what a new mouse entry starts with, instead of
+   a keyboard or the E9's own buttons. Its other buttons go in with
+   ✎ Layout (or ✓ Check, which reports what each one sends). */
+function mouseLayout(){
+  return{unit:40,keys:[
+    {btn:1,x:0,y:0,w:1.6,label:'Left'},
+    {wheel:1,x:1.7,y:0,w:0.9},
+    {btn:2,x:2.7,y:0,w:1.6,label:'Right'},
+    {btn:3,x:1.55,y:1.2,w:1.2,label:'Mid'}]};}
+const MOUSE_HINT=' — it starts as a plain mouse: ✎ Layout adds its other buttons';
 function e9Layout(){
   // Typed elements: btn, key (gesture-node usage), wheel, stepper. Labels
   // match the hardware; identity and mappings show in the corner chips.
@@ -4800,6 +4837,7 @@ function fintieLayout(){
   return lay;}
 function layoutFor(d){
   if(layouts&&layouts[d.id])return layouts[d.id];
+  if(d.wireframe==='mouse')return mouseLayout();
   return d.wireframe==='split'?splitLayout():d.wireframe==='e9'?e9Layout()
     :d.wireframe==='fintie'?fintieLayout():ansiLayout();}
 function editableLayout(d){
@@ -4887,12 +4925,18 @@ document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;
   for(const s of Object.values(_msel))if(s.set.size){s.set.clear();s.paint&&s.paint();}});
 let _undo=[],_redo=[],_undoCur=null,_undoObj=null,_undoBusy=false;
+const UNDO_MAX_CHARS=40e6;
 function undoNote(){
   if(!cfg||_undoBusy)return;
   let s;try{s=JSON.stringify(cfg);}catch(_){return;}
   if(cfg!==_undoObj){_undoObj=cfg;_undoCur=s;_undo=[];_redo=[];return;}
   if(s===_undoCur)return;
-  _undo.push(_undoCur);_undoCur=s;_redo.length=0;}
+  _undo.push(_undoCur);_undoCur=s;_redo.length=0;
+  // 31.0: bounded by size. Each step is the whole profile (~140,000
+  // characters of Josh's), so "unlimited" grew without end on a page left
+  // open for days; past UNDO_MAX_CHARS (~300 steps of his) the oldest go.
+  let n=_undo.reduce((a,x)=>a+x.length,0);
+  while(n>UNDO_MAX_CHARS&&_undo.length>1)n-=_undo.shift().length;}
 function undoStep(back){
   undoNote();                                    // edits not yet noted
   const from=back?_undo:_redo,to=back?_redo:_undo;
@@ -4975,7 +5019,8 @@ function renderStage(){
       ${editing?`<select class="wfpick" data-wf="${d.id}" title="wireframe style for this device">
         <option value="ansi" ${(d.wireframe||'ansi')==='ansi'?'selected':''}>ANSI</option>
         <option value="split" ${d.wireframe==='split'?'selected':''}>Split</option>
-        <option value="e9" ${d.wireframe==='e9'?'selected':''}>E9 mouse</option>
+        <option value="mouse" ${d.wireframe==='mouse'?'selected':''}>Mouse</option>
+<option value="e9" ${d.wireframe==='e9'?'selected':''}>E9 mouse</option>
         <option value="fintie" ${d.wireframe==='fintie'?'selected':''}>Fintie (3 modes)</option>
       </select>`:''}
       ${canEdit?`<button class="editbtn" data-ed="${d.id}" title="edit the wireframe drawing only (key positions), not mappings">${editing?'💾 Save layout':'✎ Layout'}</button>`:''}
@@ -5401,11 +5446,35 @@ function renderLayoutKbd(d,w){
     const txt=el.innerText.replace(/\s+/g,' ').trim();
     if(txt&&!(el.title||'').includes(txt))el.title=el.title?txt+' — '+el.title:txt;}),0);
   drawGroupTags(d,lay,div,unit,offx,offy,srcs);              // 29.20
+  fnPaint(d,lay,div);                                        // 31.0
   // 29.20 (11:26): a click on the empty background closes the mapping
   // editor, as its × does. Not while editing the layout: there an empty
   // click starts a marquee.
   if(editDev!==d.id)div.addEventListener('click',e=>{
     if(e.target===div&&$('editor')&&$('editor').style.display==='block')closeEditor();});}
+/* 31.0: the Fn view. With any element carrying `fn`, an "Fn" pill sits
+   over the wireframe (and an element labelled Fn works the same); clicked,
+   those elements show what they send with Fn. The Fn pass outlines the
+   key it is asking for. Drawing only. */
+function fnPaint(d,lay,div){
+  if(_lfn&&_lfn.dev===d.id){const i=_lfn.order[_lfn.at];
+    const el=i!=null&&div.querySelector(`[data-eidx="${i}"]`);
+    if(el){el.style.outline='3px solid var(--hi)';el.style.outlineOffset='1px';}}
+  if(!lay.keys.some(k=>k.fn))return;
+  const on=_fnView.has(d.id);
+  const toggle=()=>{on?_fnView.delete(d.id):_fnView.add(d.id);render();};
+  const p=document.createElement('span');p.className='pill'+(on?' on':'');p.dataset.uikey='fnview';
+  p.textContent=on?'Fn ✓':'Fn';p.title=on?'showing what keys send with Fn — click to go back':'show what keys send with Fn held';
+  p.style.cssText='position:absolute;right:2px;top:-1.3rem;cursor:pointer;font-size:.7rem';
+  p.onclick=e=>{e.stopPropagation();toggle();};div.appendChild(p);
+  lay.keys.forEach((k,i)=>{const el=div.querySelector(`[data-eidx="${i}"]`);if(!el)return;
+    if(/^fn$/i.test((k.label||'').trim())&&editDev!==d.id){el.style.cursor='pointer';
+      el.addEventListener('click',e=>{e.stopPropagation();toggle();},true);}
+    if(!on||!k.fn)return;
+    const lbl=_fnLabel(k.fn),c=el.querySelector('.kcenter');
+    if(c){c.textContent=lbl;c.classList.add('heldcenter');}
+    else el.insertAdjacentHTML('beforeend',`<span class="chip">Fn: ${esc(lbl)}</span>`);
+    el.title='with Fn: '+lbl+(el.title?' — '+el.title:'');});}
 /* 29.20 (2026-10-08): group tags. Each group's elements on this device are
    clustered (within 1.6 units); a dotted line in the group's colour goes to
    the biggest cluster, and to the second when it has 2+ elements and crosses
@@ -5735,15 +5804,31 @@ function captureTick(){
   }catch(_){}}
 setInterval(captureTick,1500);
 window.addEventListener('blur',captureTick);
+/* 31.0: Remaps off -- while the layout editor is open for a device and the
+   box is ticked, its keys and buttons reach the computer as what they are
+   (no Baseline, mappings, layers, chords or macros), so trying a key
+   cannot fire Cmd+Tab or a macro. A lease like Capture's, renewed every
+   1.5 s while this tab is visible; the Pi lets go by itself within 4 s if
+   the page closes or is hidden. Off by default; never saved. */
+let _rawOn=false,_rawSent=null;
+function rawTick(){
+  try{
+    if(editDev&&_rawOn&&device&&!document.hidden){
+      if(_rawSent&&_rawSent!==editDev)pfCmd('rawpass '+_rawSent+' 0');
+      pfCmd('rawpass '+editDev+' 3000');_rawSent=editDev;}
+    else if(_rawSent){pfCmd('rawpass '+_rawSent+' 0');_rawSent=null;}
+  }catch(_){}}
+setInterval(rawTick,1500);
+document.addEventListener('visibilitychange',rawTick);
 document.addEventListener('focusin',captureTick);
 document.addEventListener('focusout',()=>setTimeout(captureTick,0));
 // 23.5: the layout as it was when ✎ Layout was pressed, for Cancel.
 let _wfSnap=null;
 
 function toggleEdit(id){
-  editMulti.clear();_lcap=null;_lchk=null;_typeAddRow=null;   // 29.18
+  editMulti.clear();_lcap=null;_lchk=null;_lfn=null;_typeAddRow=null;   // 29.18; 31.0
   if(editDev===id){
-    editDev=null;editSel=null;_wfSnap=null;captureTick();   // 30.35
+    editDev=null;editSel=null;_wfSnap=null;captureTick();rawTick();   // 30.35; 31.0
     if(device)putFile(2,layouts||{});
     else toast('layout kept locally — connect to save on the Pi',true);
     render();return;}
@@ -5753,7 +5838,7 @@ function toggleEdit(id){
                                            // JSON, so drags do not edit
                                            // the snapshot.
   _wfSnap=JSON.stringify(layouts[id]);
-  editDev=id;editSel=null;render();captureTick();}
+  editDev=id;editSel=null;render();captureTick();rawTick();}
 
 function cancelEdit(){
   if(!editDev)return;
@@ -5763,7 +5848,7 @@ function cancelEdit(){
     catch(_){}}                            // a corrupt snapshot must not trap you in the editor
   editMulti.clear();
   editDev=null;editSel=null;_wfSnap=null;
-  captureTick();                            // 30.35: let go of the device
+  captureTick();rawTick();                  // 30.35: let go of the device
   // Nothing is sent to the Pi: Cancel means the device never hears about it.
   render();
   toast('layout changes discarded');}
@@ -5878,7 +5963,33 @@ function layoutCheckHtml(){
     ${_lchk.extra.length?`<div style="font-size:.74rem;margin:.25rem 0">Not on this wireframe (click one to place it): ${
       _lchk.extra.map((x,j)=>`<span class="pill" data-lchkx="${j}" style="cursor:pointer;opacity:.85">${esc(x.label)}</span>`).join(' ')}</div>`:''}
     <button id="lchkdone" style="width:100%">✓ Done checking</button>`;}
+/* 31.0: what keys become while Fn is held. Fn is handled inside the
+   keyboard and never reaches the Pi, so the page asks: hold Fn and press
+   each key in turn; what arrives is stored on that element of the layout
+   (k.fn = {u} or {b}; nothing when it is the key itself). The wireframe
+   then shows it while its Fn element -- or the Fn pill -- is clicked. */
+let _lfn=null;const _fnView=new Set();
+function _lfnOrder(lay){return _lchkTestable(lay).filter(({k})=>!k.wheel).sort((a,b)=>(a.k.y-b.k.y)||(a.k.x-b.k.x)).map(({i})=>i);}
+function _fnLabel(f){return !f?'':f.b!=null?btnLabel(f.b):(KEYS[f.u]||MODS[f.u]||usageName(f.u));}
+function layoutFnHtml(){
+  const d=allDevices().find(x=>x.id===_lfn.dev);if(!d)return '';
+  const lay=editableLayout(d),i=_lfn.order[_lfn.at];
+  if(i==null)return `<div style="font-size:.78rem">✓ Fn pass finished: <b>${_lfn.got}</b> key${_lfn.got===1?'':'s'} change with Fn.</div>
+    <button id="lfndone" class="primary" style="width:100%">✓ Done — 💾 Save layout to keep it</button>`;
+  return `<div style="font-size:.78rem">🅵 <b>Hold Fn and press: ${esc(_lchkLabel(lay.keys[i]))}</b>
+    <span class="muted">(${_lfn.at+1} of ${_lfn.order.length}; it is outlined)</span></div>
+    <div style="display:flex;gap:.3rem;margin-top:.3rem">
+      <button id="lfnskip" style="flex:1" title="leave this key as it is">Skip</button>
+      <button id="lfnclear" style="flex:1" title="this key does not change with Fn">Same</button>
+      <button id="lfndone" style="flex:1">Done</button></div>`;}
+function lfnStep(ev){
+  const c=_lfn,d=allDevices().find(x=>x.id===c.dev);if(!d)return;
+  const lay=editableLayout(d),k=lay.keys[c.order[c.at]];if(!k)return;
+  if(ev){const same=(ev.u!=null&&ev.u===k.u)||(ev.b!=null&&ev.b===k.btn);
+    if(same)delete k.fn;else{k.fn=ev.b!=null?{b:ev.b}:{u:ev.u};c.got++;}}
+  c.at++;render();}
 function layoutCaptureHtml(){
+  if(_lfn)return layoutFnHtml();
   if(_lchk)return layoutCheckHtml();
   if(_lcap){
     const all=[..._lcap.slots,...(_lcap.cur.length?[_lcap.cur]:[])];
@@ -5896,6 +6007,7 @@ function layoutCaptureHtml(){
       Add any key or button I press that isn't on this layout</label>
     <select id="lcapdelim" style="width:100%;margin-top:.3rem" title="what separates one key from the next">${
         LCAP_DELIMS.map(d=>`<option value="${d[0]}${d[1]}" ${d===cur?'selected':''}>between keys: ${esc(d[2])}</option>`).join('')}</select>
+    <button id="lfngo" data-uikey="fnview" style="width:100%;margin-top:.3rem" title="31.0: Fn never reaches the Pi, so hold Fn and press each key in turn; what it sends is recorded on that element, and the wireframe shows it while Fn is clicked.">🅵 What keys do with Fn…</button>
     <button id="lchkgo" style="width:100%;margin-top:.3rem" title="Press every button of the device -- or of a new connection of it -- and see each tick off against this wireframe, and which device it arrived as. Changes nothing.">✓ Check buttons against this wireframe</button>
     <button id="lcapgo" style="width:100%;margin-top:.3rem" title="Press keys (media keys, chords, mouse buttons) one after another with the chosen key between them; each becomes an element, in order, in a new row — named as the Pi names it">⏺ Capture keys</button>
     <div class="muted" style="font-size:.72rem;margin-top:.2rem">Capture reads the Pi (it turns Show key
@@ -5916,6 +6028,15 @@ function bindLayoutCapture(d,lay){
     _lchk={dev:d.id,hit:{},from:{},extra:[],down:new Set(),t0:Date.now(),startedKeys:started};
     render();};
   if($('lchkdone'))$('lchkdone').onclick=()=>{keysOff(_lchk);_lchk=null;render();};
+  if($('lfngo'))$('lfngo').onclick=()=>{
+    if(!device){toast('the Fn pass reads the Pi — connect first',true);return;}
+    editMulti.clear();editSel=null;
+    let started=false;
+    if(_showKeysState!==2){_showKeysState=1;$('showkeys').click();started=true;}
+    _lfn={dev:d.id,order:_lfnOrder(lay),at:0,got:0,startedKeys:started};render();};
+  if($('lfnskip'))$('lfnskip').onclick=()=>{if(_lfn){_lfn.at++;render();}};
+  if($('lfnclear'))$('lfnclear').onclick=()=>{if(_lfn){const k=lay.keys[_lfn.order[_lfn.at]];if(k)delete k.fn;_lfn.at++;render();}};
+  if($('lfndone'))$('lfndone').onclick=()=>{keysOff(_lfn);_lfn=null;render();};
   if($('lchkskip'))$('lchkskip').onclick=()=>{if(_lchk){_lchk.assign=null;renderPalette();}};
   document.querySelectorAll('[data-lchkx]').forEach(s=>s.onclick=()=>{
     if(_lchk){_lchk.assign=_lchk.extra[+s.dataset.lchkx]||null;renderPalette();}});
@@ -5948,6 +6069,11 @@ function bindLayoutCapture(d,lay){
 // ev = {u} or {b}, down, dev ('' = this browser, which knows no device).
 function layoutKeyEvent(ev){
   if(!editDev||!cfg)return false;
+  if(_lfn&&_lfn.dev===editDev){              // 31.0: the Fn pass
+    if(!ev.dev||!ev.down)return true;
+    if(ev.b===1)return true;                 // a click is how the page is used
+    if(ev.dev===_lfn.dev)lfnStep(ev);
+    return true;}
   if(_lchk&&_lchk.dev===editDev){
     // any device's presses count here: testing one device against another's
     // wireframe is the point. The browser's own copy (dev '') is ignored.
@@ -6042,6 +6168,9 @@ function renderPalette(){
   <label style="display:flex;align-items:center;gap:.35rem;margin:0 0 .4rem"
     title="While this page has focus, this device's keys and buttons reach the page (to add, find or try them) and not the computer. Typing in a text box here still goes through. The Pi lets go by itself within seconds if the page stops asking -- closed, crashed or in the background.">
     <input type="checkbox" id="palcap" ${_capOn&&!capturePointerDev(d.id)?'checked':''} ${capturePointerDev(d.id)?'disabled':''}> 🎯 Capture: keys reach this page, not the computer${capturePointerDev(d.id)?' <span class="muted">(off for a mouse: it would hold back your clicks)</span>':''}</label>
+  <label data-uikey="palraw" style="display:flex;gap:.3rem;align-items:center;font-size:.8rem;margin:0 0 .3rem"
+    title="While this editor is open, this device's keys and buttons reach the computer as what they physically are -- no Baseline, mappings, layers, chords or macros -- so trying a key cannot fire Cmd+Tab or a macro. Ends when you close the editor or this tab, and by itself on the Pi within seconds if the page stops asking.">
+    <input type="checkbox" id="palraw" ${_rawOn?'checked':''}> ⏸ Remaps off for this device while editing</label>
   ${(cfg.devices||[]).some(x=>x.id===d.id)?`<label style="display:flex;gap:.3rem;align-items:center;font-size:.8rem;margin:0 0 .3rem">Name
     <input id="palname" value="${esc(d.name||'')}" style="flex:1" title="this device's name, everywhere it is shown"></label>`:''}
   <div style="margin:0 0 .4rem;font-size:.8rem">Another connection of a device you have? ${devSameAsHTML(d)||'<span class="muted">(no other devices)</span>'}</div>
@@ -6123,6 +6252,8 @@ function renderPalette(){
       '';};
   $('palkind').onchange=valRefresh;valRefresh();
   $('palcap').onchange=e=>{_capOn=e.target.checked;captureTick();};
+  if($('palraw'))$('palraw').onchange=e=>{_rawOn=e.target.checked;rawTick();
+    toast(_rawOn?'remaps off for '+editDev+' while this editor is open':'remaps back on for '+editDev);};
   // 29.20.1: the size for new elements survives a re-render (every
   // captured key re-renders the palette, which reset it to 1 x 1).
   $('palw').onchange=()=>{_palWH.w=+$('palw').value||1;};
@@ -9681,7 +9812,9 @@ function renderFocusFloat(flash){
   for(const[k,w]of Object.entries(ffPop)){
     if(w.closed){delete ffPop[k];continue;}
     w.document.body.style.cssText=d.body.style.cssText.replace(/background:[^;]+/,'background:Canvas');
-    w.document.body.innerHTML=ffSection(k,parts[k],false,true);}
+    w.document.body.innerHTML=ffSection(k,parts[k],false,true);
+    ffNoteGrow(w.document.getElementById('ffnote'));}
+  ffNoteGrow(d.getElementById('ffnote'));
   if(flash)setTimeout(()=>renderFocusFloat(false),700);}
 /* 30.36: the floating window in sections -- the HID Note box, the
    shortcuts being learned, and Copy & Paste slots kept in this browser only.
@@ -9740,19 +9873,35 @@ function ffNoteHTML(){
   let v='';try{v=localStorage.getItem('hc.ffnote')||'';}catch(_){}
   return `<textarea id="ffnote" rows="2" spellcheck="true" placeholder="New HID Note — ⌘/Ctrl+Enter saves"
     style="width:100%;box-sizing:border-box;font:inherit;font-size:.82rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(v)}</textarea>`;}
-const FF_CLIP_N=5;
+/* 31.0 (2026-12-17): the HID Note box grows with its text, up to 60% of
+   its window; a size dragged by hand wins until the window redraws. */
+function ffNoteGrow(t){
+  if(!t||t.dataset.sized)return;
+  const H=(t.ownerDocument.defaultView||window).innerHeight||600;
+  t.style.height='auto';
+  t.style.height=Math.min(Math.max(t.scrollHeight+2,40),Math.round(H*0.6))+'px';
+  t.dataset.fitH=t.offsetHeight;}
+/* 31.0: five slots to start; ＋ adds more (as many again; Shift +1;
+   Option +10; its label previews the number while a modifier is held),
+   up to FF_CLIP_MAX. The count is this browser's, like the slots. */
+const FF_CLIP_N0=5,FF_CLIP_MAX=50;
+function ffClipN(){let n=FF_CLIP_N0;try{n=+localStorage.getItem('hc.ffclipn')||FF_CLIP_N0;}catch(_){}
+  return Math.max(FF_CLIP_N0,Math.min(FF_CLIP_MAX,n));}
+function ffClipAddN(e){const n=ffClipN();
+  return Math.max(0,Math.min(FF_CLIP_MAX-n,e&&e.shiftKey?1:e&&e.altKey?10:n));}
 function ffClips(){let c=[];try{c=JSON.parse(localStorage.getItem('hc.ffclips')||'[]');}catch(_){}
-  while(c.length<FF_CLIP_N)c.push('');return c.slice(0,FF_CLIP_N);}
+  const n=ffClipN();while(c.length<n)c.push('');return c.slice(0,n);}
 function ffClipsSet(c){try{localStorage.setItem('hc.ffclips',JSON.stringify(c));}catch(_){}}
 function ffClipHTML(){
   const ed=focusWin&&focusWin._ffEdit;
   return ffClips().map((t,i)=>t&&ed!==i
     ?`<div style="display:flex;gap:.25rem;align-items:flex-start;margin:.15rem 0">
-      <div data-ffcopy="${i}" title="click to copy" style="flex:1;min-width:0;cursor:copy;background:#000;color:#fff;font:.76rem ui-monospace,monospace;padding:.2rem .3rem;border-radius:4px;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical">${esc(t)}</div>
+      <div data-ffcopy="${i}" title="click to copy (or drop text on it to replace it)" style="flex:1;min-width:0;cursor:copy;background:#000;color:#fff;font:.76rem ui-monospace,monospace;padding:.2rem .3rem;border-radius:4px;border:1px solid rgba(160,160,160,.7);box-shadow:0 1px 0 rgba(128,128,128,.6);white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical">${esc(t)}</div>
       <button data-ffedit="${i}" title="change it" style="font-size:.7rem">✎</button>
       <button data-ffclear="${i}" title="empty this slot" style="font-size:.7rem">✕</button></div>`
     :`<textarea data-ffclip="${i}" rows="${t?3:1}" placeholder="click, then type or paste"
-      style="width:100%;box-sizing:border-box;margin:.15rem 0;font:.76rem ui-monospace,monospace;background:Canvas;color:CanvasText;border:1px dashed rgba(128,128,128,.6);border-radius:4px">${esc(t||'')}</textarea>`).join('');}
+      style="width:100%;box-sizing:border-box;margin:.15rem 0;font:.76rem ui-monospace,monospace;background:Canvas;color:CanvasText;border:1px dashed rgba(128,128,128,.6);border-radius:4px">${esc(t||'')}</textarea>`).join('')
+    +(ffClipN()<FF_CLIP_MAX?`<button data-ffclipadd title="add slots: click = as many again · Shift = 1 · Option = 10" style="font-size:.7rem;margin:.1rem 0">＋${ffClipAddN()}</button>`:'');}
 // 30.36: a shortcut note saves as the Usage tab's does (emptied = removed);
 // once per box, whether Enter, Esc or leaving the box ended it.
 function ffNoteSave(t){
@@ -9767,7 +9916,8 @@ function ffNoteSave(t){
 function ffBind(doc){
   if(doc._ffbind)return;doc._ffbind=1;
   doc.addEventListener('input',e=>{
-    if(e.target.id==='ffnote'){try{localStorage.setItem('hc.ffnote',e.target.value);}catch(_){}}
+    if(e.target.id==='ffnote'){try{localStorage.setItem('hc.ffnote',e.target.value);}catch(_){}
+      ffNoteGrow(e.target);}
     if(e.target.id==='fftx'){try{localStorage.setItem('hc.fftx',e.target.value);}catch(_){}}
     // a slot keeps what is typed as it is typed: a window closed mid-typing
     // loses nothing (it turns into a preview on the next redraw)
@@ -9781,6 +9931,9 @@ function ffBind(doc){
     // 30.36: a shortcut note saves as the Usage tab's does (emptied = removed)
     if(t.dataset&&t.dataset.ffnoteid!=null&&focusWin)ffNoteSave(t);
     setTimeout(()=>{if(focusWin&&(focusWin._ffPending||focusWin._ffEdit==null)){focusWin._ffPending=false;renderFocusFloat();}},0);});
+  // a drag of the note box's resize corner: its height no longer the fitted one
+  doc.addEventListener('pointerup',e=>{const t=e.target;
+    if(t.id==='ffnote'&&t.dataset.fitH&&Math.abs(t.offsetHeight-t.dataset.fitH)>2)t.dataset.sized='1';});
   doc.addEventListener('change',e=>{const s=e.target.closest&&e.target.closest('[data-fftxsel]');
     if(s&&s.value){ffTxRun(doc,s.value);s.value='';}});
   doc.addEventListener('keydown',e=>{const t=e.target;
@@ -9793,6 +9946,17 @@ function ffBind(doc){
     else if(t.dataset&&t.dataset.ffnoteid!=null){
       if(e.key==='Escape'){e.preventDefault();t.dataset.cancel='1';ffNoteSave(t);}
       else if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ffNoteSave(t);}}});
+  // 31.0: the ＋ shows what a click would add while Shift / Option is held
+  const ffAddLabel=e=>{const b=doc.querySelector('[data-ffclipadd]');
+    if(b)b.textContent='＋'+ffClipAddN(e);};
+  doc.addEventListener('keydown',ffAddLabel);doc.addEventListener('keyup',ffAddLabel);
+  doc.addEventListener('mousemove',e=>{if(e.target.closest&&e.target.closest('[data-ffclipadd]'))ffAddLabel(e);});
+  // 31.0: text dropped on a slot replaces it
+  doc.addEventListener('dragover',e=>{if(e.target.closest&&e.target.closest('[data-ffcopy],[data-ffclip]'))e.preventDefault();});
+  doc.addEventListener('drop',e=>{const s=e.target.closest&&e.target.closest('[data-ffcopy],[data-ffclip]');if(!s)return;
+    const t=e.dataTransfer&&e.dataTransfer.getData('text/plain');if(!t)return;
+    e.preventDefault();const c=ffClips();c[+(s.dataset.ffcopy!=null?s.dataset.ffcopy:s.dataset.ffclip)]=t;ffClipsSet(c);
+    if(focusWin)focusWin._ffEdit=null;renderFocusFloat();toast('dropped '+t.length+' characters into a slot');});
   doc.addEventListener('click',async e=>{
     const tb=e.target.closest('[data-fftx]');
     if(tb){ffTxRun(doc,tb.dataset.fftx);return;}
@@ -9809,10 +9973,16 @@ function ffBind(doc){
     const nn=e.target.closest('[data-ffnote]');
     if(nn){focusWin._ffNoteId=nn.dataset.ffnote;renderFocusFloat();
       const b=doc.querySelector('[data-ffnoteid]');if(b)b.focus();return;}
+    const ad=e.target.closest('[data-ffclipadd]');
+    if(ad){const k=ffClipAddN(e);if(!k)return;
+      try{localStorage.setItem('hc.ffclipn',String(ffClipN()+k));}catch(_){}
+      renderFocusFloat();return;}
     const cp=e.target.closest('[data-ffcopy]'),ed=e.target.closest('[data-ffedit]'),cl=e.target.closest('[data-ffclear]');
-    if(cp){const t=ffClips()[+cp.dataset.ffcopy];
+    if(cp){const t=ffClips()[+cp.dataset.ffcopy];let ok=true;
       try{await focusWin.navigator.clipboard.writeText(t);toast('copied '+t.length+' characters');}
-      catch(_){if(!_copyByCommand(doc,t))toast('the browser would not copy',true);else toast('copied');}}
+      catch(_){ok=_copyByCommand(doc,t);toast(ok?'copied':'the browser would not copy',!ok);}
+      // 31.0: a visible flash, so a copy is seen where it happened
+      if(ok)try{cp.animate([{background:'#2e8b57'},{background:'#000'}],{duration:450});}catch(_){}}
     else if(cl){const c=ffClips();c[+cl.dataset.ffclear]='';ffClipsSet(c);renderFocusFloat();}
     else if(ed){const i=+ed.dataset.ffedit;
       // the text stays stored while it is edited: closing the window
@@ -12089,6 +12259,15 @@ const CHANGELOG_BYTES=1500;
 const CHANGELOG_LINES=40;   // per-entry cap
 let _cfgSnap=null;
 function snapCfg(){try{_cfgSnap=JSON.stringify(cfgForDiff());}catch(_){_cfgSnap=null;}}
+/* 31.0 (2026-12-17): ids of the devices in the config as last read or
+   saved -- a device not among them was added here and the engine has not
+   got it yet. null before the first read. Parsed once per snapshot. */
+let _savedDevs={snap:undefined,ids:null};
+function savedDevIds(){
+  if(_savedDevs.snap!==_cfgSnap){let ids=null;
+    try{ids=_cfgSnap===null?null:new Set((JSON.parse(_cfgSnap).devices||[]).map(d=>d&&d.id));}catch(_){}
+    _savedDevs={snap:_cfgSnap,ids};}
+  return _savedDevs.ids;}
 function cfgForDiff(){
   if(!cfg)return{};
   const c={};for(const k of Object.keys(cfg))if(k!=='_changelog')c[k]=cfg[k];
@@ -14693,7 +14872,7 @@ function renderDevs(){
   const t=$('devtable'); if(!t||!cfg)return;
   if(!cfg.devices)migrateDevices();
   t.innerHTML=`<tr class="hdr"><td><b>Name</b></td><td><b>Kind</b></td><td><b>Pin</b></td>
-    <td><b>Gesture-node pin</b></td><td><b>Bluetooth device</b></td><td><b>Wireframe</b></td><td></td></tr>`;
+    <td><b>Gesture-node pin</b></td><td><b>USB ID</b></td><td><b>Bluetooth device</b></td><td><b>Wireframe</b></td><td></td></tr>`;
   cfg.devices.forEach((d,i)=>{
     const tr=document.createElement('tr');tr.dataset.i=i;
     tr.innerHTML=`<td><input type="text" class="dname" value="${esc(d.name||'')}" placeholder="e.g. Fintie"></td>
@@ -14705,11 +14884,14 @@ function renderDevs(){
       <td><input type="text" class="dp2" value="${esc((d.node_pins&&d.node_pins.port2)||'')}"
         placeholder="e.g. e9pro bt1 keyboard"
         title="Name substring of this device's keyboard-emulation sub-interface. Keys from that node fire GESTURE macros (the port2_kbd table) instead of typing. E9: 'e9pro bt1 keyboard'. Leave blank for normal keyboards."></td>
+      <td><input type="text" class="dusb" value="${esc(devUsbId(d))}" placeholder="vvvv:pppp" size="9"
+        title="31.0: the USB vendor:product (hex) this entry claims, as Pi1 sees it. Clear it to stop matching by ID; an entry with no Pin, USB ID or Bluetooth address takes ANY device of its kind."></td>
       <td>${macSelectHTML(d.mac)}</td>
       <td><select class="dwf">
         <option value="ansi" ${(d.wireframe||'ansi')==='ansi'?'selected':''}>ANSI keyboard</option>
         <option value="split" ${d.wireframe==='split'?'selected':''}>Split keyboard</option>
-        <option value="e9" ${d.wireframe==='e9'?'selected':''}>E9 mouse (side view)</option>
+        <option value="mouse" ${d.wireframe==='mouse'?'selected':''}>Mouse</option>
+<option value="e9" ${d.wireframe==='e9'?'selected':''}>E9 mouse (side view)</option>
         <option value="fintie" ${d.wireframe==='fintie'?'selected':''}>Fintie keyboard (3-mode function row)</option>
       </select></td>
       <td><button onclick="removeDevice(${i})">✕</button></td>`;
@@ -14782,7 +14964,9 @@ function renderDevAttached(){
       }">· ${host}${lat?' '+lat.mean+'ms':''}</span>`:'';
     const how=devMatchHow(d);
     const anyw=how?'':` <span style="color:var(--warn)" title="No name Pin, USB ID or Bluetooth address: this entry takes ANY ${d.kind==='mouse'?'mouse':'keyboard'} that appears, including a new one you plug in. Use “add to existing” on its row under Add a device to tie it to this device's USB ID.">⚠ any ${d.kind==='mouse'?'mouse':'keyboard'}</span>`;
-    h+=`<span class="grouppill" style="cursor:default" title="${esc(how?'Matched by '+how:'')}">${icon} ${esc(d.name||d.id)}${tag}${anyw}${via}${devConnHTML(d,i)}
+    const sv=savedDevIds();
+    const unsaved=sv&&!sv.has(d.id)?` <span data-devunsaved="${esc(d.id)}" style="color:var(--warn)" title="Added here but not yet on Pi1: the engine does not use it, and it cannot show as connected, until you ⬆ Save to device.">● not saved yet — ⬆ Save to device to start using it</span>`:'';
+    h+=`<span class="grouppill" style="cursor:default" title="${esc(how?'Matched by '+how:'')}">${icon} ${esc(d.name||d.id)}${tag}${unsaved}${anyw}${via}${devConnHTML(d,i)}
       ${devSameAsHTML(d)}<a class="mlink" data-devrm="${i}" title="remove this device">✕</a></span>`;});
   h+='</div>';
   host.innerHTML=h;
@@ -14790,6 +14974,8 @@ function renderDevAttached(){
   host.querySelectorAll('[data-devsplit]').forEach(a=>a.onclick=()=>{
     const [i,k]=a.dataset.devsplit.split(':');devSplit(+i,k);});}
 function renderDevAvail(){
+  try{newDevNotice();}catch(_){}
+  if($('devwhich'))$('devwhich').onclick=devWhichStart;
   const host=$('devavail');if(!host)return;
   if(!lastEng){host.innerHTML='<span class="muted" style="font-size:.8rem">Connect to see devices available to add.</span>';return;}
   const nodes=lastEng.all_nodes||null;
@@ -14878,15 +15064,21 @@ window.addCombinedDevice=nodes=>{
     pin=common.sort((a,b)=>b.length-a.length)[0]||'';
     if(!pin){toast('these nodes share no USB id or common name word — add them separately',true);return;}
   }
-  const kbdNode=nodes.find(n=>n.role!=='pointer');
-  const kind=kbdNode?'kbd':'mouse';
   const nm=nodes[0].name.replace(/^bridge-/i,'');
+  const kind=mouseMain(nodes,nm)?'mouse':'kbd';
   const id=slug(nm)||('dev-'+(cfg.devices.length+1));
-  const entry={id,name:nm,kind,pin,mac:'',wireframe:kind==='mouse'?'e9':'ansi'};
+  const entry={id,name:nm,kind,pin,mac:'',wireframe:kind==='mouse'?'mouse':'ansi'};
   if(sharedId){entry.vid=vid;entry.pid=pid;}
   cfg.devices=cfg.devices||[];cfg.devices.push(entry);
-  layouts=layouts||{};layouts[id]=compositeLayout(nodes);
-  render();toast('combined '+nodes.length+' nodes into "'+nm+'" ('+(sharedId?'USB id':'pin: '+pin)+') — ⬆ Save to device');};
+  layouts=layouts||{};layouts[id]=kind==='mouse'?mouseLayout():compositeLayout(nodes);
+  render();toast('combined '+nodes.length+' nodes into "'+nm+'" ('+(sharedId?'USB id':'pin: '+pin)+')'+(kind==='mouse'?MOUSE_HINT:'')+' — ⬆ Save to device');};
+/* 31.0: a composite whose pointer is the main part -- every node a pointer,
+   or a name that says mouse / trackball. A mouse's keyboard interface
+   advertises hundreds of keys it never sends; drawing them all made a
+   mouse start life as a keyboard. */
+function mouseMain(nodes,nm){
+  if(!nodes.some(n=>n.role==='pointer'))return false;
+  return nodes.every(n=>n.role==='pointer')||/mouse|trackball|trackpad/i.test(nm||'');}
 /* 30.35.6: "this is the same device as ..." from the device itself: the
    entry src is folded into dst -- dst takes src's USB ID (and its Bluetooth
    address or name Pin where dst has none), so dst now claims both
@@ -15028,6 +15220,46 @@ function devSplit(i,k){
   if(k==='usb'){delete d.vid;delete d.pid;}
   if(k==='mac')d.mac='';
   render();toast(lab+' split off — ⬆ Save to device to keep it');}
+function devUsbId(d){
+  const hex=x=>Number(x).toString(16).padStart(4,'0');
+  return d&&d.vid&&d.pid?hex(d.vid)+':'+hex(d.pid):'';}
+/* 31.0: "which device is this?" -- for 15 s the next press on any device
+   Pi1 is using lights up its entry. Uses the event monitor (its lines name
+   the device); nothing is held back from the computer. */
+let _devWhich=0;
+function devWhichStart(){
+  if(!device){toast('connect first',true);return;}
+  _devWhich=Date.now()+15000;eventsOn(20);
+  $('devwhichmsg').textContent='press a key or click on the device…';
+  setTimeout(()=>{if(_devWhich&&Date.now()>=_devWhich){_devWhich=0;
+    $('devwhichmsg').textContent='nothing heard — if it is plugged in, Pi1 is not using it: see Available below';}},15200);}
+function devWhichSee(txt){
+  if(!_devWhich||Date.now()>_devWhich)return;
+  const m=txt.match(/^(?:key|mbtn) code=\d+ val=1\b.*?\bdev=(\S+)/);if(!m)return;
+  _devWhich=0;const id=m[1],d=allDevices().find(x=>x.id===id);
+  $('devwhichmsg').textContent='that was '+(d?(d.name||d.id):id);
+  const i=(cfg.devices||[]).findIndex(x=>x.id===id);
+  const pill=i>=0&&document.querySelector(`#devattached [data-devrm="${i}"]`);
+  const el=pill&&pill.closest('.grouppill');
+  if(el){el.scrollIntoView({block:'nearest'});
+    try{el.animate([{outline:'3px solid var(--ok)'},{outline:'3px solid transparent'}],{duration:2500});}catch(_){}}}
+/* 31.0: an unknown keyboard or mouse on Pi1 (no entry claims it, so it is
+   not used) is named at the top of the page with a way to its place in
+   Devices. Dismissed per input for this browser. */
+function newDevNotice(){
+  const el=$('newdevnote');if(!el)return;
+  const nodes=((lastEng&&lastEng.all_nodes)||[]).filter(n=>!n.device&&(n.role==='keyboard'||n.role==='pointer'));
+  let gone=[];try{gone=JSON.parse(localStorage.getItem('hc.newdevgone')||'[]');}catch(_){}
+  const key=n=>(n.vid&&n.pid?n.vid+':'+n.pid:'')+'|'+n.name;
+  const show=nodes.filter(n=>!gone.includes(key(n)));
+  if(!show.length||!device){el.style.display='none';return;}
+  const names=[...new Set(show.map(n=>nodeShort(n.name)))];
+  el.style.display='';
+  el.innerHTML=`🆕 <b>${esc(names.slice(0,3).join(', '))}${names.length>3?' and '+(names.length-3)+' more':''}</b> plugged into Pi1 — not in use until you add it. <a class="mlink" id="newdevgo">Set it up</a> · <a class="mlink" id="newdevx" title="hide this until a different device appears">dismiss</a>`;
+  $('newdevgo').onclick=()=>{switchTab('map');const s=$('devsection');if(s)s.open=true;
+    const a=$('devavail');if(a)a.scrollIntoView({block:'center'});};
+  $('newdevx').onclick=()=>{try{localStorage.setItem('hc.newdevgone',JSON.stringify([...gone,...show.map(key)].slice(-100)));}catch(_){}
+    el.style.display='none';};}
 function devMatchHow(d){
   const hex=x=>Number(x).toString(16).padStart(4,'0');
   const a=[];
@@ -15045,23 +15277,22 @@ window.addDeviceFromNode=n=>{
   const pin=(words.sort((a,b)=>b.length-a.length)[0]||n.name).toLowerCase();
   const id=slug(n.name)||('dev-'+(cfg.devices.length+1));
   cfg.devices.push({id,name:n.name.replace(/^bridge-/i,''),kind,pin,mac:'',
-    wireframe:kind==='mouse'?'e9':'ansi'});
+    wireframe:kind==='mouse'?'mouse':'ansi'});
   if(kind==='kbd'&&n.keys&&n.keys.length){layouts=layouts||{};layouts[id]=keysLayout(n.keys);}  // #1 prefill
-  render();toast('added "'+n.name+'" (pin: '+pin+')'+(n.keys?' with '+n.keys.length+' detected keys':'')+' — ⬆ Save to device (it is picked up within seconds)');};
+  render();toast('added "'+n.name+'" (pin: '+pin+')'+(kind==='mouse'?MOUSE_HINT:n.keys?' with '+n.keys.length+' detected keys':'')+' — ⬆ Save to device (it is picked up within seconds)');};
 // #2: add a composite device (all nodes sharing a vendor/product) as ONE
 // entry, matched by vid/pid so the engine claims its keyboard AND mouse nodes.
 window.addCompositeDevice=nodes=>{
   if(!cfg){toast('config not loaded yet',true);return;}
   cfg.devices=cfg.devices||[];
-  const kbdNode=nodes.find(n=>n.role!=='pointer');
-  const kind=kbdNode?'kbd':'mouse';
   const nm=(nodes[0].name.replace(/^bridge-/i,'')||'Composite');
+  const kind=mouseMain(nodes,nm)?'mouse':'kbd';
   const id=slug(nm)||('dev-'+(cfg.devices.length+1));
   cfg.devices.push({id,name:nm,kind,pin:'',
     vid:nodes[0].vid,pid:nodes[0].pid,mac:'',
-    wireframe:kind==='mouse'?'e9':'ansi'});
-  layouts=layouts||{};layouts[id]=compositeLayout(nodes);   // 19.1 #1: combined kbd+mouse wireframe
-  render();toast('added composite "'+nm+'" ('+nodes.length+' nodes) — arrange the sections, ⬆ Save to device (it is picked up within seconds)');};
+    wireframe:kind==='mouse'?'mouse':'ansi'});
+  layouts=layouts||{};layouts[id]=kind==='mouse'?mouseLayout():compositeLayout(nodes);   // 19.1 #1: combined kbd+mouse wireframe
+  render();toast('added composite "'+nm+'" ('+nodes.length+' nodes)'+(kind==='mouse'?MOUSE_HINT:' — arrange the sections')+', ⬆ Save to device (it is picked up within seconds)');};
 // #1: union of detected key usages across a config device's keyboard node(s).
 function detectedKeysFor(devid){
   const ns=(lastEng&&lastEng.all_nodes)||[];const set=new Set();
@@ -15152,6 +15383,13 @@ function collectDevs(){
     d.node_pins=p2?{port2:p2}:{};
     d.mac=tr.querySelector('.dmac').value;
     d.wireframe=tr.querySelector('.dwf').value;
+    // 31.0: the USB ID, written only when the box differs from the entry
+    const ub=tr.querySelector('.dusb'),uv=ub?ub.value.trim().toLowerCase():devUsbId(d);
+    if(uv!==devUsbId(d)){
+      const m=uv.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+      if(!uv){delete d.vid;delete d.pid;}
+      else if(m){d.vid=parseInt(m[1],16);d.pid=parseInt(m[2],16);}
+      else{toast('USB ID “'+uv+'” is not vvvv:pppp (hex) — not changed',true);ub.value=devUsbId(d);}}
     if(/^new-device-/.test(d.id)&&(d.pin||d.name))d.id=slug(d.name||d.pin);});
   renderStage();updateConStat();
   toast('device list changed — ⬆ Save to device; engine restart picks up new devices');}
@@ -16662,17 +16900,150 @@ function renderSets(){
       :'<span class="muted">⚠ Sets channel not answering — update <code>s0_hidconfig.py</code> on the Pi (needs the fid-4 handler), then reconnect.</span>';
     renderSetTable();return;}
   list.innerHTML='';
+  renderSetLockBar();renderLocalSets();
   for(const name of Object.keys(expSets).sort()){
     const st=expSets[name];
     const pill=document.createElement('span');
     pill.className='pill'+(curSet===name?' on':'');
     pill.style.display='inline-flex';pill.style.alignItems='center';pill.style.gap='.35rem';
-    pill.innerHTML=`<input type="checkbox" ${st.active!==false?'checked':''}
+    const lk=st._lock;
+    // 31.0: a locked set has no items here; it opens only after Unlock
+    const lockBtn=lk==='locked'
+      ?`<button class="txmini" data-setlk="unlock" data-set="${esc(name)}" title="type its passphrase to use and edit it">🔓 Unlock</button>`
+      :lk==='unlocked'
+      ?`<button class="txmini" data-setlk="lock" data-set="${esc(name)}" title="lock it now: its expansions stop and its text leaves Pi1's memory">🔒 Lock</button><button class="txmini" data-setlk="decrypt" data-set="${esc(name)}" title="store it unencrypted again">remove encryption…</button>`
+      :`<button class="txmini" data-setlk="encrypt" data-set="${esc(name)}" title="encrypt this set on Pi1 with a passphrase">🔒 Encrypt…</button>`;
+    pill.innerHTML=`<input type="checkbox" ${st.active!==false?'checked':''} ${lk==='locked'?'disabled':''}
       title="active?" onclick="event.stopPropagation();toggleSetActive('${esc(name)}',this.checked)">
-      ${esc(name)} <span class="muted">(${(st.items||[]).length})</span>`;
-    pill.onclick=()=>{curSet=curSet===name?null:name;renderSets();};
+      ${lk==='locked'?'🔒 ':lk==='unlocked'?'🔓 ':''}${esc(name)} ${lk==='locked'?'<span class="muted">(locked)</span>':`<span class="muted">(${(st.items||[]).length})</span>`}${lockBtn}`;
+    pill.onclick=e=>{const b=e.target.closest('[data-setlk]');
+      if(b){e.stopPropagation();setLockAct(b.dataset.setlk,b.dataset.set);return;}
+      if(lk==='locked'){toast('🔒 '+name+' is locked — 🔓 Unlock it to see or edit it');return;}
+      curSet=curSet===name?null:name;renderSets();};
     list.appendChild(pill);}
   renderSetTable();}
+/* 31.0 (2026-12-17): encrypted sets. Pi1 does the cryptography; the page
+   sends the passphrase once per action and never keeps or stores it. */
+function setLockCfg(){const c=(cfg&&cfg.expansion_lock)||{};
+  return {on_disconnect:c.on_disconnect!==false,inactivity_min:+c.inactivity_min||0,on_os_change:!!c.on_os_change};}
+function renderSetLockBar(){
+  const bar=$('setlockbar');if(!bar)return;
+  const anyEnc=expSets&&Object.values(expSets).some(s=>s&&s._lock);
+  if(!anyEnc){bar.innerHTML='<span class="muted">🔒 Encrypt… on a set stores it encrypted on Pi1, opened with a passphrase.</span>';return;}
+  const L=setLockCfg(),un=Object.values(expSets).some(s=>s&&s._lock==='unlocked');
+  bar.innerHTML=`<button class="txmini" data-setlk="lockall" ${un?'':'disabled'} title="lock every unlocked set now">🔒 Lock all</button>
+    <b>Lock again when:</b>
+    <label style="margin:0"><input type="checkbox" data-lkopt="on_disconnect" ${L.on_disconnect?'checked':''}> the page closes or disconnects</label>
+    <label style="margin:0"><input type="checkbox" data-lkopt="inact" ${L.inactivity_min?'checked':''}> no typing for
+      <input type="number" data-lkopt="inactivity_min" min="1" max="1440" value="${L.inactivity_min||30}" style="width:4rem"> min</label>
+    <label style="margin:0"><input type="checkbox" data-lkopt="on_os_change" ${L.on_os_change?'checked':''}> the Active OS changes</label>
+    <span class="muted">(none ticked = only 🔒 Lock and restarts; ⬆ Save to device to apply)</span>`;
+  bar.onclick=e=>{const b=e.target.closest('[data-setlk]');if(b)setLockAct(b.dataset.setlk);};
+  bar.onchange=e=>{const o=e.target.dataset.lkopt;if(!o||!cfg)return;
+    const c=cfg.expansion_lock=Object.assign(setLockCfg(),cfg.expansion_lock||{});
+    if(o==='on_disconnect'||o==='on_os_change')c[o]=e.target.checked;
+    else{const on=bar.querySelector('[data-lkopt="inact"]').checked;
+      const m=Math.max(1,Math.min(1440,+bar.querySelector('[data-lkopt="inactivity_min"]').value||30));
+      c.inactivity_min=on?m:0;}
+    toast('lock settings changed — ⬆ Save to device to apply');};}
+/* A password dialog: never prompt(), which shows what is typed. */
+function askPass(title,body,twice){
+  return new Promise(res=>{
+    const d=document.createElement('dialog');
+    d.style.cssText='background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;max-width:26rem';
+    d.innerHTML=`<form method="dialog"><b>${esc(title)}</b><p style="font-size:.8rem">${body}</p>
+      <input type="password" autocomplete="off" data-p1 placeholder="passphrase (8+ characters)" style="width:100%;box-sizing:border-box">
+      ${twice?'<input type="password" autocomplete="off" data-p2 placeholder="again" style="width:100%;box-sizing:border-box;margin-top:.3rem">':''}
+      <div style="display:flex;gap:.4rem;justify-content:flex-end;margin-top:.5rem">
+        <button value="cancel">Cancel</button><button value="ok">OK</button></div></form>`;
+    document.body.appendChild(d);
+    d.addEventListener('close',()=>{
+      const a=d.querySelector('[data-p1]').value,b=twice?d.querySelector('[data-p2]').value:a;
+      const ok=d.returnValue==='ok';d.remove();
+      if(!ok)return res(null);
+      if(a.length<8){toast('a passphrase needs at least 8 characters',true);return res(null);}
+      if(a!==b){toast('the two passphrases differ — nothing done',true);return res(null);}
+      res(a);});
+    d.showModal();d.querySelector('[data-p1]').focus();});}
+async function setLockAct(act,name){
+  if(!device){toast('connect first',true);return;}
+  if(act==='lockall'){pfCmd('setlock');return;}
+  if(act==='lock'){pfCmd('setlock '+name);return;}
+  if(act==='encrypt'){
+    if(_setsDirty){toast('⬆ Save sets first — Encrypt works on the set as saved on Pi1',true);return;}
+    const pw=await askPass('Encrypt “'+name+'”',
+      'Pi1 stores it encrypted (AES-256). It types nothing until you unlock it with this passphrase. <b>A forgotten passphrase loses this set</b> — keep a copy of it somewhere safe. Copies made before now (set backups on Pi1, downloaded profiles) are not encrypted.',true);
+    if(pw)pfCmd('setencrypt '+name+'\n'+pw);return;}
+  if(act==='unlock'){const pw=await askPass('Unlock “'+name+'”','Its expansions work again until it locks.',false);
+    if(pw)pfCmd('setunlock '+name+'\n'+pw);return;}
+  if(act==='decrypt'){
+    if(!confirm('Store “'+name+'” unencrypted on Pi1 again?'))return;
+    const pw=await askPass('Remove encryption from “'+name+'”','Type its passphrase to confirm.',false);
+    if(pw)pfCmd('setdecrypt '+name+'\n'+pw);}}
+function setLockResult(text){
+  if(/^SETLOCK loaded /.test(text))return;   // a folder set reached Pi1
+  const ok=!text.startsWith('SETLOCK failed');
+  const m=text.match(/^SETLOCK encrypted (.+) (\d+)$/);
+  toast(m?('🔒 '+m[1]+' encrypted'+(+m[2]?' — '+m[2]+' older backup'+(+m[2]>1?'s':'')+' of it on Pi1 are not encrypted':''))
+    :text.replace(/^SETLOCK /,'').replace(/^locked (\d+)$/,'locked $1 set(s)'),!ok);
+  if(ok){expSets=null;renderSets();getFile(4);}}
+/* 31.0 (2026-12-17): expansion sets kept in a folder on this computer.
+   Each <name>.json there (the same shape as a set on Pi1) is sent on every
+   connect into Pi1's memory (ramfs, never the SD card); any lock clears it
+   and the next connect sends it again. Read only: edit the files there.
+   Chrome remembers the folder (IndexedDB) and asks again for access after
+   a restart, which takes one click. */
+let localSets={};
+function lsDb(){return new Promise((res,rej)=>{const r=indexedDB.open('hc-localsets',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('h');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+async function lsHandle(v){
+  try{const db=await lsDb();return await new Promise((res,rej)=>{
+    const st=db.transaction('h',v===undefined?'readonly':'readwrite').objectStore('h');
+    const q=v===undefined?st.get('dir'):v===null?st.delete('dir'):st.put(v,'dir');
+    q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}catch(_){return null;}}
+async function localSetsPick(){
+  if(!window.showDirectoryPicker){toast('this browser cannot open a folder — use Chrome or Edge',true);return;}
+  let h;try{h=await showDirectoryPicker({id:'hc-sets',mode:'read'});}catch(_){return;}
+  await lsHandle(h);localSetsSend(true);}
+async function localSetsSend(gesture){
+  const h=await lsHandle();if(!h){localSets={};renderLocalSets();return;}
+  let perm='denied';try{perm=await h.queryPermission({mode:'read'});
+    if(perm!=='granted'&&gesture)perm=await h.requestPermission({mode:'read'});}catch(_){}
+  if(perm!=='granted'){localSets={_dir:h.name,_needs:1};renderLocalSets();return;}
+  if(!device){localSets={_dir:h.name};renderLocalSets();if(gesture)toast('connect first — the folder is remembered',true);return;}
+  const got={_dir:h.name};let n=0;
+  for await(const [fn,fh] of h.entries()){
+    if(fh.kind!=='file'||!/\.json$/i.test(fn))continue;
+    const stem=fn.replace(/\.json$/i,'').replace(/[^A-Za-z0-9 ._'-]/g,'_').slice(0,60);
+    try{const o=JSON.parse(await (await fh.getFile()).text());
+      if(!o||typeof o!=='object'||!Array.isArray(o.items))throw new Error('not an expansion set (no "items")');
+      got[stem]={name:o.name||stem,n:o.items.length};
+      await pfCmd('setload '+stem+'\n'+JSON.stringify(o));n++;}
+    catch(e){got[stem]={name:stem,err:e.message};}}
+  localSets=got;renderLocalSets();
+  if(gesture)toast('📁 '+n+' set'+(n===1?'':'s')+' sent from “'+h.name+'” to Pi1’s memory');}
+function renderLocalSets(){
+  const el=$('localsets');if(!el)return;
+  const L=localSets||{};
+  if(!L._dir){el.innerHTML=`<button class="txmini" data-ls="pick" title="Sets kept in a folder on this computer are sent to Pi1's memory on each connect and never stored on it">📁 Use sets from a folder on this computer…</button>`;}
+  else{const names=Object.keys(L).filter(k=>k[0]!=='_');
+    el.innerHTML=`<b>📁 ${esc(L._dir)}</b>`+(L._needs
+      ?` <button class="txmini" data-ls="allow">allow access again</button>`
+      :names.length?names.map(k=>L[k].err
+        ?`<span style="color:var(--warn)" title="${esc(L[k].err)}">⚠ ${esc(k)}</span>`
+        :`<span class="pill" title="in Pi1's memory only">${esc(L[k].name)} <span class="muted">(${L[k].n})</span></span>`).join(' ')
+      :' <span class="muted">no .json sets in it</span>')
+      +` <button class="txmini" data-ls="send" title="read the folder again and send its sets">↻ Send again</button>
+       <button class="txmini" data-ls="stop" title="forget this folder and clear its sets from Pi1">✕ Stop using it</button>`;}
+  el.onclick=async e=>{const b=e.target.closest('[data-ls]');if(!b)return;const a=b.dataset.ls;
+    if(a==='pick')localSetsPick();
+    else if(a==='allow'||a==='send')localSetsSend(true);
+    else if(a==='stop'){const names=Object.keys(L).filter(k=>k[0]!=='_'&&!L[k].err);
+      if(device)for(const k of names)await pfCmd('setlock local-'+k);
+      await lsHandle(null);localSets={};renderLocalSets();toast('folder forgotten; its sets cleared from Pi1');}};}
+window.addEventListener('pagehide',()=>{   // best effort; Pi1 also locks ~2½ min after the page goes
+  try{if(device&&expSets&&setLockCfg().on_disconnect
+      &&Object.values(expSets).some(s=>s&&s._lock==='unlocked'))pfCmd('setlock');}catch(_){}});
 window.toggleSetActive=(name,on)=>{
   if(expSets&&expSets[name]){expSets[name].active=!!on;
     toast((on?'activated ':'deactivated ')+name+' — ⬆ Save sets to apply');}};
@@ -16837,7 +17208,9 @@ function applyBrowserOS(){
   if(!osKnown().includes(b))osProf(b);
   if(cfg.active_os!==b){cfg.active_os=b;updateOsBtn();
     if($('page-os').style.display!=='none')renderOsTab();
-    toast('detected host OS = '+b+' (this browser) — ⬆ Save to device to apply');}}
+    // 31.0: switch the engine now; the config's copy follows on the next Save
+    if(device&&cfg.os_pinned===false){pfCmd('setos '+b);toast('host OS = '+b+' (this browser) — switched');}
+    else toast('detected host OS = '+b+' (this browser) — ⬆ Save to device to apply');}}
 let osView=null;
 function setActiveOs(os){cfg.active_os=os;cfg.os_pinned=true;updateOsBtn();renderOsTab();
   toast('active OS = '+os+' — ⬆ Save to device to apply');}
