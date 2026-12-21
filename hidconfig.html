@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.0</title>
+<title>HID Config 31.3.2</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -86,6 +86,22 @@ input:focus-visible,textarea:focus-visible,.dockgrip:focus-visible{
    is at least as tall (initTopbarSync). Rejoins the row on narrow windows. */
 /* 30.34.8: the debug monitor's Stop is grey while nothing is recording
    (#evon carries .rec while it is), whichever path started or stopped it. */
+/* 31.2: the Expansions table fits the window -- Trigger and Expands to
+   give up width (their text truncates; the full text is in the box) so
+   Time saved, Used and Group stay on screen. Fixed layout takes widths
+   from the header row; Expands to has what is left. */
+#exptable{table-layout:fixed}
+#exptable tr.hdr td:nth-child(1){width:11%}
+#exptable tr.hdr td:nth-child(2){width:13%}
+#exptable tr.hdr td:nth-child(4){width:9.5rem}
+#exptable tr.hdr td:nth-child(5){width:10rem}
+#exptable tr.hdr td:nth-child(6){width:8rem}
+#exptable.exptotfold tr.hdr td:nth-child(5){width:1.6rem}
+#exptable td{overflow:hidden}
+#exptable td>input.elabel,#exptable td>input.etrig,#exptable td>input.eval,
+#exptable td>input.egroup{width:100%;min-width:0;box-sizing:border-box;
+  text-overflow:ellipsis}
+#exptable td:nth-child(3){white-space:normal!important}
 /* 30.36: Expansions' Used / total-saved column, folded */
 #exptable.exptotfold td.eused{display:none}
 #exptable.exptotfold tr.hdr td:nth-child(5) b{display:none}
@@ -749,7 +765,13 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
 <div id="svcwarn" style="display:none;border:2px solid var(--err);border-radius:10px;
   padding:.6rem .9rem;margin:.5rem 0;font-size:.85rem">
   <b>⚠ Connected over USB, but the Pi isn't answering config requests.</b><br>
-  The <code>hidconfig</code> service (s0_hidconfig.py) is not running — and if it's down,
+  <!-- 31.3: the second cause, and what Pi1 does about it -->
+  <b>Most likely: the config channel broke when Pi1's USB link re-attached</b>
+  (after a dropout or an upgrade). Keyboard and mouse keep working; only this page
+  can't reach Pi1. Pi1 reboots itself to fix it once the channel has been down 5 min
+  and you've been away from the keyboard for 10 min (once, with a HID Note). To fix it
+  now: unplug and replug Pi1's USB cable, or reboot Pi1.<br>
+  <b>Otherwise:</b> the <code>hidconfig</code> service (s0_hidconfig.py) is not running — and if it's down,
   the engine likely is too. On the Pi run:<br>
   <code>systemctl cat expander hidconfig | grep ExecStart</code> — both must point at the
   new <code>s6_orchestrator.py</code> / <code>s0_hidconfig.py</code>. If not:<br>
@@ -1337,6 +1359,10 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
     <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-bottom:.4rem">
       <label style="font-size:.8rem">Mouse under test
         <select id="testmdev"></select></label>
+      <label style="font-size:.8rem" title="The way this mouse reached the computer for this run, recorded with the run so results can be compared by path. A path without Pi1 in it is measured by the browser alone; the engine's numbers do not apply.">Path
+        <input id="testmpath" list="testmpaths" placeholder="e.g. USB → Kinesis Freestyle2 → Feather → Pi1 → PC"
+          style="width:24rem;max-width:100%;font-size:.78rem"></label>
+      <datalist id="testmpaths"></datalist>
       <button id="testmstart" class="txmini">▶ Targets</button>
       <button id="testfstart" class="txmini" title="sweep left and right; the tab counts sweeps that came up short or paused, and the Pi says what it was doing at the time">▶ Fidget</button>
       <span id="testmstate" class="muted" style="font-size:.78rem"></span>
@@ -1410,6 +1436,24 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
       memory with Welford's method and published in the status snapshot — no
       samples are stored, and nothing here touches the card.</p>
     <div id="perfstagebody"></div>
+  </div>
+  <!-- 31.3.2: Pi1's USB network adapter (usb_gadget.sh, ~/expander/usb_network) -->
+  <div class="panel" id="usbnetpanel" data-uikey="usbnet">
+    <h2 style="font-size:1rem;margin:0">🔌 Pi1's USB network adapter</h2>
+    <p class="muted" style="font-size:.78rem">Besides the keyboard, mouse and this
+      page's channel, Pi1 can show the computer a USB network adapter. Nothing you type
+      uses it; it only lets Pi1 be reached over the cable when it has no Wi-Fi. Some
+      work PCs crash or ask for BitLocker recovery when it appears. Pi1 decides when it
+      starts, so a change here takes effect at its next boot (about a minute without
+      the keyboard).</p>
+    <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:center;font-size:.85rem">
+      <label><input type="radio" name="usbnetmode" value="auto"> Automatic — only when no saved Wi-Fi network is in range</label>
+      <label><input type="radio" name="usbnetmode" value="off"> Always off</label>
+      <label><input type="radio" name="usbnetmode" value="on"> Always on</label>
+    </div>
+    <div id="usbnetstate" class="muted" style="font-size:.8rem;margin:.4rem 0">Connect to see Pi1's setting.</div>
+    <button id="usbnetreboot" style="display:none">Restart Pi1 now</button>
+    <button id="usbnetrefresh">↻ Check</button>
   </div>
 </div>
 
@@ -1981,6 +2025,23 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.3.2',items:[
+   {t:'Performance tab: Pi1\'s USB network adapter — Automatic, Always off or Always on, with what Pi1 has now and a Restart Pi1 button',k:'usbnet'},
+   {t:'Pi1 no longer re-attaches a USB link that never came up after it started (31.3.1)',k:'svcwarn'},
+   {t:'Pi1 keeps its log across reboots, and its network adapter only appears when no saved Wi-Fi is in range (31.3.1)',k:'usbnet'}]},
+ {v:'31.3',items:[
+   {t:'Pi1\'s config channel recovers by itself: hidconfig waits for it instead of restarting every 3 s, and Pi1 reboots itself once you have been away 10 min',k:'svcwarn'},
+   {t:'The "Pi isn\'t answering" warning names the broken-channel case first, with what Pi1 does about it and how to fix it now',k:'svcwarn'},
+   {t:'hidconfig restarts after 10 s, not 3 s, if it ever crashes',k:'svcwarn'}]},
+ {v:'31.2',items:[
+   {t:'Excel: pasting over a selection no longer opens Quick Analysis (Ctrl+V under the paste-history rule left a lone Ctrl tap)',k:'exptable'},
+   {t:'Date & time triggers: Word start / Word end ticks per trigger, and \\b at either end of a trigger, each with a setting to turn it off',k:'dyntable'},
+   {t:'Expansions table fits the window: Trigger and Expands to truncate so Time saved, Used and Group stay on screen',k:'exptable'},
+   {t:'Expansions tab: drag a section by its ⠿ grip to put the sections in your own order (kept in this browser)',k:'page-exp'}]},
+ {v:'31.1',items:[
+   {t:'Mousing: ＋ New target… for a mouse not connected through Pi1, and a Path recorded with every run',k:'test-mouse'},
+   {t:'Test history: a By path table per device, and ✎ to give an earlier run its path',k:'test-hist'},
+   {t:'Device cards: the report rate Pi1 receives from a mouse, e.g. "2 inputs (USB) · ~498 Hz"',k:'devcards'}]},
  {v:'31.0',items:[
    {t:'Expansions: 📁 Use sets from a folder on this computer — sent to Pi1\'s memory on each connect, never stored on it',k:'localsets'},
    {t:'OS: the computer\'s OS switches the engine at once, no Save; and Pi1 now hears a Mac on USB (IPv6)',k:'osdetected'},
@@ -3065,7 +3126,7 @@ function adoptFile(fid,obj){
 normalize();snapCfg();render();updateCurProf();initTz();updateOsBtn();featureApplyPage();toast('✓ config read');
         $('svcwarn').style.display='none';}
       else if(fid===2){layouts=obj&&typeof obj==='object'?obj:{};render();}
-      else if(fid===8){testRuns=(obj&&obj.runs)||[];testHistMeta=obj||{};renderTestHistory();}
+      else if(fid===8){testRuns=testApplyLabels((obj&&obj.runs)||[]);testHistMeta=obj||{};renderTestHistory();}
       else if(fid===FROM_MAC_FID){_ffMacPrev=fromMacPreview((obj||{}).text);_ffMacBig=String((obj||{}).text||'').length>40000;const w=_fromMacWaiters;_fromMacWaiters=[];w.forEach(r=>r(obj||{}));}   // 30.27; 30.32 its preview
       else if(fid===3){
         lastEng=obj;adoptEffective(obj);adoptAdvertised(obj);updateConStat();
@@ -3386,6 +3447,7 @@ function pfResult(text){
   // below and replace the profile list with "MWTEST sent".
   if(/^(MWTEST|TYPETEST|MACROTEST|CAPTURE|SETOS|RAWPASS) sent$/.test(text))return;   // 30.35: + CAPTURE; 31.0: + SETOS, RAWPASS
   if(text.startsWith('BACKUPS')){renderBackups(text.split('\n').slice(1));return;}
+  if(text.startsWith('USBNET')){usbnetResult(text);return;}                // 31.3.2
   if(text.startsWith('NOTE ')){qnoteDone(text);return;}                   // 29.2.2
   if(text.startsWith('SETLOCK ')){setLockResult(text);return;}            // 31.0
   if(rmResult(text))return;                                               // 29.29
@@ -3723,6 +3785,13 @@ window.bindDevMac=(id,mac)=>{
   updateConStat();
   toast((mac?'bound to '+mac:'unbound')+' — ⬆ Save to device to persist');};
 
+/* 31.1: the report rate the engine measured for a pointing device (the peak
+   one-second window of the last two minutes of movement), beside its inputs;
+   "—" for a mouse that has not moved since the engine started. */
+function pollTxt(d){
+  const r=((lastEng&&lastEng.poll_hz_by_device)||{})[d.id];
+  if(r&&r.hz)return ` <span class="muted" title="Reports per second Pi1 actually received from it at the peak of recent movement (${r.age_s}s ago). Through the Feather this is what survives the link.">· ~${r.hz} Hz</span>`;
+  return d.kind==='mouse'&&lastEng?' <span class="muted" title="Report rate: shown once Pi1 has seen it move">· — Hz</span>':'';}
 function updateConStat(){
   if(!cfg)return;
   // 30.35.6: a card sits under Connected / Not connected as of the last
@@ -3742,7 +3811,7 @@ function updateConStat(){
       // engine is actually reading its input node(s) instead of a BT warning.
       const claimed=((lastEng&&lastEng.all_nodes)||[]).filter(n=>n.device===d.id);
       if(claimed.length){
-        chip.innerHTML=`<span class="dot on"></span> ${claimed.length} input${claimed.length>1?'s':''} (USB)`+CARET;
+        chip.innerHTML=`<span class="dot on"></span> ${claimed.length} input${claimed.length>1?'s':''} (USB)`+pollTxt(d)+CARET;
         card&&card.classList.remove('disconnected');continue;}
       // unclaimed & no MAC: offer to bind a matching Bluetooth device if one exists
       const cand=Object.entries(btKnown).find(([m,i])=>
@@ -3754,7 +3823,7 @@ function updateConStat(){
     const st=btStat[d.mac];
     if(st===true){
       const claimed=!lastEng||!lastEng.nodes||lastEng.nodes.some(n=>n.device===d.id);
-      chip.innerHTML=`<span class="dot on" title="click for details" style="cursor:pointer" onclick="event.stopPropagation();btDiag('${d.mac}')"></span> connected`
+      chip.innerHTML=`<span class="dot on" title="click for details" style="cursor:pointer" onclick="event.stopPropagation();btDiag('${d.mac}')"></span> connected`+pollTxt(d)
         +(claimed?'':` <button onclick="event.stopPropagation();$('engstat').click()"
           title="Bluetooth is connected but the engine claimed no input nodes for this device — its Pin probably doesn't match the node names. Click to see the engine's node list.">⚠ no inputs</button>`);
       chip.innerHTML+=CARET;
@@ -15445,7 +15514,8 @@ function normDynTriggers(){
   for(const[t,v]of Object.entries(src)){
     if(v&&typeof v==='object'){
       out[t]={fmt:v.fmt||DYN_KIND_FMT.date,space:!!v.space,
-              elapsed:!!v.elapsed,duronly:!!v.duronly,name:v.name||t};
+              elapsed:!!v.elapsed,duronly:!!v.duronly,name:v.name||t,
+              wb_before:!!v.wb_before,wb_after:!!v.wb_after};
     }else{
       const k=String(v);
       out[t]={fmt:DYN_KIND_FMT[k]||DYN_KIND_FMT.date,
@@ -15602,7 +15672,20 @@ function renderDynTable(view){
   const t=$('dyntable');if(!t)return;
   t.innerHTML='<tr class="hdr"><td><b>Name</b></td><td><b>Trigger</b></td><td><b>Format</b></td>'
     +'<td><b>Produces</b></td><td><b>Trailing space</b></td>'
-    +'<td><b>Duration</b></td><td></td></tr>';
+    +'<td><b>Duration</b></td>'
+    +'<td title="Fires only when what comes before the trigger is not a letter or digit (a space, punctuation, or a click/arrow/Enter). \\b at the start of a trigger does the same."><b>Word start</b></td>'
+    +'<td title="Fires on the character after the trigger when it is not a letter or digit, and keeps that character. \\b at the end of a trigger does the same."><b>Word end</b></td><td></td></tr>';
+  // 31.2: the two settings for those ticks. Read here, written only on change.
+  const dopt=cfg.dynamic_trigger_opts||{};
+  let ob=$('dynopts');
+  if(!ob){ob=document.createElement('div');ob.id='dynopts';ob.className='muted';
+    ob.style.margin='.3rem 0';t.parentNode.insertBefore(ob,t);}
+  ob.innerHTML=`<label><input type="checkbox" id="dynoptwb" ${dopt.boundaries===false?'':'checked'}> use the Word start / Word end ticks</label>
+    &nbsp; <label><input type="checkbox" id="dynoptbs" ${dopt.backslash_b===false?'':'checked'}> <code>\\b</code> at either end of a trigger means a word boundary (off: it is typed text)</label>`;
+  const optw=()=>{cfg.dynamic_trigger_opts={boundaries:$('dynoptwb').checked,
+      backslash_b:$('dynoptbs').checked};
+    toast('word-boundary settings changed — press ⬆ Save to device to apply');};
+  $('dynoptwb').onchange=optw;$('dynoptbs').onchange=optw;
   for(const[trig,spec]of Object.entries(view||cfg.dynamic_formats||{})){
     const tr=document.createElement('tr');
     tr.innerHTML=`<td><input type="text" class="dname" value="${esc(spec.name)}" style="width:9rem"></td>
@@ -15615,6 +15698,8 @@ function renderDynTable(view){
         <option value="append" ${spec.elapsed&&!spec.duronly?'selected':''}>time + duration</option>
         <option value="only" ${spec.duronly?'selected':''}>duration only</option>
       </select></td>
+      <td style="text-align:center"><input type="checkbox" class="dwbb" ${spec.wb_before?'checked':''}></td>
+      <td style="text-align:center"><input type="checkbox" class="dwba" ${spec.wb_after?'checked':''}></td>
       <td><a class="mlink dkill" title="remove">✕</a></td>`;
     t.appendChild(tr);}
   const preview=()=>[...t.querySelectorAll('tr')].slice(1).forEach(tr=>{
@@ -15638,6 +15723,8 @@ function renderDynTable(view){
              space:tr.querySelector('.dspace').checked,
              elapsed:dur==='append',
              duronly:dur==='only',
+             wb_before:tr.querySelector('.dwbb').checked,
+             wb_after:tr.querySelector('.dwba').checked,
              name:tr.querySelector('.dname').value||k};}
     writeDynTriggers(nt);preview();
     toast('date/time triggers changed — press ⬆ Save to device (top) to apply');};
@@ -20133,6 +20220,45 @@ function perfRenderPrio(){
   mselBind(ol, 'perf', 'li', it => it.dataset.pid, null);
 }
 
+// 31.2: the Expansions tab's sections can be dragged into your own order
+// by their ⠿ grip (top right of each). Kept in this browser, not the
+// profile -- it is how the page is laid out, not what the keyboard does.
+// Default: as written (Expansion sets above the expansions).
+// Key: the id, else the section's place in the markup (headings are
+// rewritten by their renderers, so their text is not stable at load).
+function expPanelKey(p){return p.id||p.dataset.pkey||'';}
+function expPanelsInit(){
+  const pg=$('page-exp');if(!pg||pg.dataset.dragInit)return;
+  pg.dataset.dragInit='1';
+  const panels=()=>[...pg.children].filter(c=>c.classList.contains('panel'));
+  panels().forEach((p,i)=>{p.dataset.pkey='p'+i;});
+  let saved=[];try{saved=JSON.parse(localStorage.getItem('hc.exporder')||'[]');}catch(_){}
+  if(Array.isArray(saved)&&saved.length){
+    const by=new Map(panels().map(p=>[expPanelKey(p),p]));
+    const tail=panels().slice(-1)[0].nextSibling;
+    for(const k of saved){const p=by.get(k);if(p){pg.insertBefore(p,tail);by.delete(k);}}}
+  let from=null;
+  for(const p of panels()){
+    if(getComputedStyle(p).position==='static')p.style.position='relative';
+    const g=document.createElement('span');
+    g.className='expgrip muted';g.textContent='⠿';g.draggable=true;
+    g.title='Drag to move this section (the order is kept in this browser)';
+    g.style.cssText='position:absolute;top:.3rem;right:.4rem;cursor:grab;font-size:1rem;user-select:none';
+    g.ondragstart=e=>{from=p;e.dataTransfer.effectAllowed='move';
+      try{e.dataTransfer.setData('text/plain','exp-panel');}catch(_){}};
+    g.ondragend=()=>{from=null;panels().forEach(x=>x.style.outline='');};
+    p.appendChild(g);
+    p.addEventListener('dragover',e=>{if(!from||from===p)return;e.preventDefault();
+      panels().forEach(x=>x.style.outline='');p.style.outline='2px dashed var(--hi)';});
+    p.addEventListener('drop',e=>{if(!from||from===p)return;e.preventDefault();
+      const r=p.getBoundingClientRect();
+      pg.insertBefore(from,e.clientY>r.top+r.height/2?p.nextSibling:p);
+      panels().forEach(x=>x.style.outline='');from=null;
+      try{localStorage.setItem('hc.exporder',JSON.stringify(panels().map(expPanelKey)));}catch(_){}
+      toast('section moved -- kept in this browser');});}}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',expPanelsInit);
+else expPanelsInit();
+
 // Drag reorder. HTML5 drag rather than pointer maths because the list is short,
 // the rows are a fixed shape, and the browser already does the hit-testing.
 (function perfDragInit(){
@@ -20358,8 +20484,51 @@ function renderStages(){
 }
 
 let perfBuilt = false;
+// 31.3.2: Pi1's USB network adapter. The page only sends what the user
+// picks; Pi1 applies it at its next boot (a bound gadget cannot change).
+let usbnet = null;
+function usbnetRender(){
+  const st = $('usbnetstate'); if(!st) return;
+  for(const r of document.querySelectorAll('input[name=usbnetmode]'))
+    r.checked = !!usbnet && r.value === usbnet.mode;
+  if(!usbnet){ st.textContent = device ? 'Asking Pi1…' : 'Connect to see Pi1\'s setting.';
+    $('usbnetreboot').style.display = 'none'; return; }
+  const want = usbnet.mode === 'on' ? true : usbnet.mode === 'off' ? false
+             : !usbnet.in_range.length;
+  const lines = ['Right now: the adapter is <b>' + (usbnet.present ? 'on' : 'off') + '</b> (set when Pi1 last started).',
+    'Saved Wi-Fi: ' + (usbnet.saved.length ? usbnet.saved.map(esc).join(', ') : 'none')
+    + ' · in range now: ' + (usbnet.in_range.length ? usbnet.in_range.map(esc).join(', ') : 'none') + '.'];
+  if(want !== usbnet.present)
+    lines.push('<span style="color:var(--warn)">At its next start Pi1 will turn the adapter <b>'
+      + (want ? 'on' : 'off') + '</b>.</span>');
+  st.innerHTML = lines.join('<br>');
+  $('usbnetreboot').style.display = want !== usbnet.present ? '' : 'none';
+}
+function usbnetResult(text){
+  if(text === 'USBNET REBOOT'){ toast('Pi1 is restarting — about a minute'); usbnet = null; usbnetRender(); return; }
+  if(text.startsWith('USBNET ERROR')){ toast(text.slice(13), true); return; }
+  try{ usbnet = JSON.parse(text.slice(text.indexOf('\n') + 1)); }
+  catch(e){ toast('USB network status unreadable: ' + e.message, true); return; }
+  usbnetRender();
+}
+function usbnetAsk(arg){
+  if(!device){ toast('connect first', true); return; }
+  pfCmd('usbnet' + (arg ? ' ' + arg : ''));
+}
+function usbnetInit(){
+  for(const r of document.querySelectorAll('input[name=usbnetmode]'))
+    r.addEventListener('change', () => { if(r.checked) usbnetAsk(r.value); });
+  $('usbnetrefresh').onclick = () => usbnetAsk('');
+  $('usbnetreboot').onclick = () => {
+    if(confirm('Restart Pi1 now? The keyboard and mouse stop for about a minute.'))
+      usbnetAsk('reboot'); };
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',usbnetInit); else usbnetInit();
+
 function renderPerf(){
   renderApm(); renderStages();
+  if(device && !usbnet) usbnetAsk('');
+  usbnetRender();
   if(perfPrio === null) perfLoadPrio();
   perfRenderPrio();
   if(perfBuilt){ renderPerfLive(); renderFeatSwitches(); return; }
@@ -20502,13 +20671,48 @@ function testDevOptions(kind){
   for(const d of (lastEng&&lastEng.devices)||[]){if(!seen.has(d.id)){seen.add(d.id);out.push([d.id,d.id]);}}
   for(const id of Object.keys((lastEng&&lastEng.service_by_device)||{}))if(!seen.has(id)){seen.add(id);out.push([id,id]);}
   return out;}
+/* 31.1 (2026-12-18): Mousing can test a mouse that is not connected through
+   Pi1 -- the browser's own pointer events are the measurement -- so "Mouse
+   under test" takes new targets (kept in this browser), and every mouse run
+   records the path it took, typed or picked, remembered per target. */
+const TEST_MPATHS=['Bluetooth → Pi1 → PC','USB → Feather → Pi1 → PC',
+  'USB → Kinesis Freestyle2 → Feather → Pi1 → PC','USB → USB switcher → PC (direct, not through Pi1)',
+  'USB → PC (direct, not through Pi1)'];
+function testMTargets(){try{const v=JSON.parse(localStorage.getItem('test.mtargets')||'[]');
+  return Array.isArray(v)?v.filter(t=>t&&t.id&&t.name):[];}catch(_){return[];}}
+function testMPathFor(dev){try{return localStorage.getItem('test.mpath.'+dev)||'';}catch(_){return'';}}
+// a step of the path that is Pi1 itself; "(not through Pi1)" is not one
+function testViaPi(path){return String(path||'').split(/→|->|>/).some(s=>/^pi ?1$/i.test(s.trim()));}
+function testMEnv(){
+  const sel=$('testmdev'),dev=sel?sel.value:'',path=(($('testmpath')||{}).value||'').trim();
+  const t=testMTargets().find(x=>x.id===dev),d=((cfg&&cfg.devices)||[]).find(x=>x.id===dev);
+  const env={device_name:t?t.name:(d&&d.name)||dev};
+  if(path){env.path=path;env.via_pi=testViaPi(path);}
+  return env;}
 function testFillDevs(){
   for(const[sel,kind,ls]of[[$('testkdev'),'kbd','test.kdev'],[$('testmdev'),'mouse','test.mdev']]){
     if(!sel)continue;const cur=sel.value||(function(){try{return localStorage.getItem(ls)||'';}catch(_){return'';}})();
     const opts=testDevOptions(kind);
-    sel.innerHTML=opts.map(([id,n])=>`<option value="${esc(id)}">${esc(n)}</option>`).join('')||'<option value="">(no devices known)</option>';
+    if(kind==='mouse')for(const t of testMTargets())if(!opts.some(o=>o[0]===t.id))opts.push([t.id,t.name+' (not through Pi1)']);
+    sel.innerHTML=(opts.map(([id,n])=>`<option value="${esc(id)}">${esc(n)}</option>`).join('')||'<option value="">(no devices known)</option>')
+      +(kind==='mouse'?'<option value="__new">＋ New target…</option>':'');
     if(opts.some(o=>o[0]===cur))sel.value=cur;
-    sel.onchange=()=>{try{localStorage.setItem(ls,sel.value);}catch(_){}};}}
+    const pathIn=kind==='mouse'?$('testmpath'):null;
+    if(pathIn){const dl=$('testmpaths');if(dl&&!dl.options.length)dl.innerHTML=TEST_MPATHS.map(x=>`<option value="${esc(x)}">`).join('');
+      if(!pathIn.value)pathIn.value=testMPathFor(sel.value);
+      pathIn.onchange=()=>{try{localStorage.setItem('test.mpath.'+sel.value,pathIn.value.trim());}catch(_){}};}
+    let prev=sel.value;
+    sel.onchange=()=>{
+      if(sel.value==='__new'){
+        const name=(prompt('Name the mouse under test (it need not be connected through Pi1):','')||'').trim();
+        if(!name){sel.value=prev;return;}
+        const id='ext-'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
+        const ts=testMTargets().filter(x=>x.id!==id);ts.push({id,name});
+        try{localStorage.setItem('test.mtargets',JSON.stringify(ts));localStorage.setItem(ls,id);}catch(_){}
+        sel.value='';testFillDevs();sel.value=id;}
+      prev=sel.value;
+      try{localStorage.setItem(ls,sel.value);}catch(_){}
+      if(pathIn)pathIn.value=testMPathFor(sel.value);};}}
 function testFillSuites(){
   const sel=$('testksuite');if(!sel)return;
   if(!sel.options.length){sel.innerHTML=Object.entries(TEST_SUITES).map(([k,v])=>`<option value="${k}">${esc(v.label)}</option>`).join('');
@@ -20600,7 +20804,7 @@ async function testMStart(){
   $('testmstart').disabled=true;$('testmstate').textContent='reading engine…';
   const eng=await testFreshEng();
   testF=null;
-  testM={dev,before:testSvcSnap(eng),before_ts:eng&&eng.ts,i:0,hits:[],misses:0,path:0,lastPt:null,appear:0,tgt:null,
+  testM={dev,env:testMEnv(),before:testSvcSnap(eng),before_ts:eng&&eng.ts,i:0,hits:[],misses:0,path:0,lastPt:null,appear:0,tgt:null,
     os:(lastEng&&lastEng.effective&&lastEng.effective.active_os)||(cfg&&cfg.active_os)||''};
   ar.innerHTML='';$('testscrollwrap').style.display='none';$('testmstats').innerHTML='';
   $('testmstate').textContent='click the targets';
@@ -20651,6 +20855,7 @@ async function testMFinish(){
     scroll_ms:scrollMs,wheel_events:testM.wheelEvents,engine_before:testM.before};
   await new Promise(res=>setTimeout(res,1500));
   const eng=await testFreshEng();r.engine_after=testSvcSnap(eng);
+  Object.assign(r,testM.env||{});
   testShowMouse(r);await testSend(r);$('testmstart').disabled=false;}
 function testShowMouse(r){
   const c=r.click_ms||{};
@@ -20668,7 +20873,7 @@ async function testFStart(){
   $('testfstart').disabled=true;$('testmstart').disabled=true;$('testmstate').textContent='reading engine…';
   const eng=await testFreshEng();
   testM=null;
-  testF={dev,before:testSvcSnap(eng),before_ts:eng&&eng.ts,pts:[],
+  testF={dev,env:testMEnv(),before:testSvcSnap(eng),before_ts:eng&&eng.ts,pts:[],
     os:(lastEng&&lastEng.effective&&lastEng.effective.active_os)||(cfg&&cfg.active_os)||''};
   ar.innerHTML='<div class="muted" style="padding:1rem;font-size:.85rem;line-height:1.5">Sweep the pointer <b>left ↔ right</b> across this box, the same distance and speed each time — eyes closed if you like. It finishes itself after '+TEST_FIDGET_SWEEPS+' sweeps.</div>';
   $('testscrollwrap').style.display='none';$('testmstats').innerHTML='';
@@ -20698,6 +20903,7 @@ async function testFFinish(){
   $('testmstate').textContent='reading engine…';
   await new Promise(res=>setTimeout(res,1500));
   const eng=await testFreshEng();r.engine_after=testSvcSnap(eng);
+  Object.assign(r,testF.env||{});
   testShowFidget(r);await testSend(r);$('testfstart').disabled=false;$('testmstart').disabled=false;}
 function testShowFidget(r){
   const a=r.amp_px||{},p=r.pauses||{};
@@ -21059,6 +21265,42 @@ let testMetric='eng',testHuman='wpm';
 try{const v=localStorage.getItem('test.metric');if(v&&TEST_METRICS.some(m=>m.id===v))testMetric=v;
   const hu=localStorage.getItem('test.human');if(hu&&TEST_METRICS.some(m=>m.id===hu&&m.id!=='eng'))testHuman=hu;}catch(_){}
 const _testDevOpen={};                 // page memory: which devices are open
+/* 31.1: the ledger is append-only, so a path given to an earlier run is a
+   line of its own, {kind:'label', ref_ts, path}; the latest one for a run
+   wins. Labels are folded into their runs here and never listed as runs. */
+function testApplyLabels(all){
+  const runs=all.filter(r=>r&&r.kind!=='label');
+  const byTs=new Map(runs.map(r=>[r.ts,r]));
+  for(const l of all)if(l&&l.kind==='label'&&byTs.has(l.ref_ts)){
+    const r=byTs.get(l.ref_ts);
+    if(l.path){r.path=l.path;r.via_pi=testViaPi(l.path);}else{delete r.path;delete r.via_pi;}
+    r.path_labelled=true;}
+  return runs;}
+async function testLabelRun(ts){
+  const r=testRuns.find(x=>x.ts===ts);if(!r)return;
+  if(!device){toast('not connected — cannot record a path',true);return;}
+  const hint=r.device_detected?'the engine saw '+r.device_detected+' during it':'the engine saw no device during it, so probably not through Pi1';
+  const v=prompt('Path this run took ('+hint+'):\n'+TEST_MPATHS.join('\n'),r.path||'');
+  if(v==null)return;
+  try{await sendCmd(TEST_CMD,TEST_CMD_X,JSON.stringify({kind:'label',ref_ts:ts,path:v.trim(),device:r.device}));
+    toast('path recorded');setTimeout(()=>getFile(TESTS_FID),1200);}
+  catch(e){toast('could not record the path: '+e,true);}}
+function testPathCompare(runs){
+  const m=runs.filter(r=>r.kind==='mouse'||r.kind==='fidget');
+  if(!m.length)return '';
+  const groups=new Map();
+  for(const r of m){const k=r.path||'';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
+  if(groups.size<2&&groups.has(''))return '';
+  const med=a=>{a=a.filter(v=>typeof v==='number').sort((x,y)=>x-y);return a.length?a[Math.floor((a.length-1)/2)]:null;};
+  const f=v=>v==null?'–':(Math.abs(v)>=100?v.toFixed(0):v.toFixed(1));
+  let h='<table class="testtbl" style="margin:.3rem 0"><tr><th>path</th><th>targets runs</th><th>median to click</th><th>misses / run</th><th>path efficiency</th><th>fidget runs</th><th>pauses / run</th></tr>';
+  for(const[k,rs]of[...groups.entries()].sort((a,b)=>(a[0]?0:1)-(b[0]?0:1)||a[0].localeCompare(b[0]))){
+    const t=rs.filter(r=>r.kind==='mouse'),fg=rs.filter(r=>r.kind==='fidget');
+    const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+    const eff=med(t.map(r=>r.efficiency&&r.efficiency.mean));
+    h+=`<tr><td>${k?esc(k):'<span class="muted">not recorded</span>'}</td><td>${t.length}</td><td>${f(med(t.map(r=>(r.click_ms||{}).median)))}${t.length?' ms':''}</td>
+      <td>${f(mean(t.map(r=>r.misses||0)))}</td><td>${eff!=null?(eff*100).toFixed(0)+'%':'–'}</td><td>${fg.length}</td><td>${f(mean(fg.map(r=>(r.pauses||{}).n||0)))}</td></tr>`;}
+  return '<div style="font-size:.78rem;margin:.3rem 0 0"><b>By path</b> <span class="muted">(medians across runs)</span></div>'+h+'</table>';}
 function testSpark(runs,dev){
   const m=TEST_METRICS.find(x=>x.id===testMetric)||TEST_METRICS[0];
   const pts=runs.filter(r=>!m.kind||r.kind===m.kind)
@@ -21094,11 +21336,12 @@ function renderTestHistory(){
   for(const dev of Object.keys(byDev).sort()){
     const runs=byDev[dev].slice(-12).reverse();
     const nm=((cfg&&cfg.devices)||[]).find(d=>d.id===dev);
+    const named=nm?nm.name:((byDev[dev].find(r=>r.device_name)||{}).device_name||dev);
     h+=`<details class="testdev" data-dev="${esc(dev)}"${_testDevOpen[dev]?' open':''} style="margin:.4rem 0">
-      <summary style="cursor:pointer"><h3 style="font-size:.88rem;margin:.2rem 0;display:inline">${esc(nm?nm.name:dev)}
+      <summary style="cursor:pointer"><h3 style="font-size:.88rem;margin:.2rem 0;display:inline">${esc(named)}
       <span class="muted">(${byDev[dev].length} runs)</span></h3>
       <span style="margin-left:1rem">${testSpark(byDev[dev],dev)}</span></summary>`;
-    h+='<div style="overflow-x:auto"><table class="testtbl"><tr><th>when</th><th>kind</th><th>result</th><th>gaps / clicks</th><th>engine ms (n) for this device</th><th>engine says</th><th>Pi was doing</th><th>other devices during run</th></tr>';
+    h+=`<div style="overflow-x:auto">${testPathCompare(byDev[dev])}<table class="testtbl"><tr><th>when</th><th>kind</th><th>path</th><th>result</th><th>gaps / clicks</th><th>engine ms (n) for this device</th><th>engine says</th><th>Pi was doing</th><th>other devices during run</th></tr>`;
     for(const r of runs){
       const when=r.ts?new Date(r.ts*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'–';
       const d=(r.engine_delta||{}),mine=d[dev],others=Object.keys(d).filter(k=>k!==dev).map(k=>`${esc(k)} ${fmt(d[k].mean)}ms (${d[k].n})`).join(', ');
@@ -21116,13 +21359,16 @@ function renderTestHistory(){
         gaps=`p95 ${fmt(c.p95)} · scroll ${fmt(r.scroll_ms)}ms`;}
       // 26.7: the engine's verdict on which device was actually used, and a
       // flag when it disagrees with what was picked.
-      const det=r.device_detected?`${esc(r.device_detected)}${r.device_mismatch?' <b style="color:var(--hi,#d33)" title="the device with the most samples during this run is not the one named">≠ named</b>':' ✓'}`:'<span class="muted">–</span>';
+      const det=r.device_detected?`${esc(r.device_detected)}${r.device_mismatch&&r.via_pi!==false?' <b style="color:var(--hi,#d33)" title="the device with the most samples during this run is not the one named">≠ named</b>':' ✓'}`:'<span class="muted">–</span>';
+      const mouseRun=r.kind==='mouse'||r.kind==='fidget';
+      const pathCell=mouseRun?`${r.path?esc(r.path):'<span class="muted">not recorded</span>'} <button class="txmini" data-lbl="${esc(String(r.ts))}" title="Record the path this run took">✎</button>`:'<span class="muted">–</span>';
       const hk=(r.housekeeping||[]).map(e=>`${esc(e.what)} ${fmt(e.ms)}ms`).join(', ');
-      h+=`<tr><td>${when}</td><td>${esc(r.kind||'')}${r.suite&&r.suite!=='full'?` <span class="muted">${esc(r.suite)}</span>`:''}</td><td>${res}</td><td>${gaps}</td><td>${mine?`<b>${fmt(mine.mean)}</b> ±${fmt(mine.sd)} (${mine.n})${mine.reset?' <span class="muted">engine restarted</span>':''}`:'<span class="muted">none — did you name the right device?</span>'}</td><td>${det}</td><td class="muted" title="engine housekeeping that ran during the run, from the Pi's own clock">${hk||'nothing'}</td><td class="muted">${others||'–'}</td></tr>`;}
+      h+=`<tr><td>${when}</td><td>${esc(r.kind||'')}${r.suite&&r.suite!=='full'?` <span class="muted">${esc(r.suite)}</span>`:''}</td><td>${pathCell}</td><td>${res}</td><td>${gaps}</td><td>${mine?`<b>${fmt(mine.mean)}</b> ±${fmt(mine.sd)} (${mine.n})${mine.reset?' <span class="muted">engine restarted</span>':''}`:(r.via_pi===false?'<span class="muted">not through Pi1</span>':'<span class="muted">none — did you name the right device?</span>')}</td><td>${det}</td><td class="muted" title="engine housekeeping that ran during the run, from the Pi's own clock">${hk||'nothing'}</td><td class="muted">${others||'–'}</td></tr>`;}
     h+='</table></div></details>';}
   if(testHistMeta.bad_lines)h+=`<p class="muted">${testHistMeta.bad_lines} unreadable line(s) in the ledger were skipped.</p>`;
   el.innerHTML=h;
-  el.querySelectorAll('details.testdev').forEach(d=>d.addEventListener('toggle',()=>{_testDevOpen[d.dataset.dev]=d.open;}));}
+  el.querySelectorAll('details.testdev').forEach(d=>d.addEventListener('toggle',()=>{_testDevOpen[d.dataset.dev]=d.open;}));
+  el.querySelectorAll('button[data-lbl]').forEach(b=>b.onclick=e=>{e.preventDefault();testLabelRun(+b.dataset.lbl);});}
 (function(){
   const on=(id,ev,fn)=>{const e=$(id);if(e)e.addEventListener(ev,fn);};
   on('testkstart','click',testKStart);on('testkfinish','click',testKFinish);on('testkreset','click',testKReset);
