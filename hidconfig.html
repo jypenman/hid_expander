@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.7</title>
+<title>HID Config 31.8</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2045,6 +2045,13 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.8',items:[
+   {t:'Floating window: Text Transform starts with a search — matching transforms as buttons, Enter runs the first',k:'focuschip'},
+   {t:'Popped-out windows remember where they go: 📌 here (this monitor) or 📌 any (relative to any monitor)',k:'focuschip'},
+   {t:'Learning items update within seconds of a use (no debug needed) and flash once per use',k:'focuschip'},
+   {t:'The floating window’s HID Note box shrinks back to one line after a save',k:'focuschip'},
+   {t:'Floating window: how long Wi-Fi goes off, chosen beside 📶',k:'wifimins'},
+   {t:'Preferences → Messages: how long Learning flashes',k:'prefs'}]},
  {v:'31.7',items:[
    {t:'Warnings fade by themselves (Preferences → Messages, default 2 s)',k:'toast'},
    {t:'An error clears when its cause does: a failed note on the next save, a save error when Save to device works',k:'toasterr'},
