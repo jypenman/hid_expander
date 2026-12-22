@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.6</title>
+<title>HID Config 31.7</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1469,7 +1469,7 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
     <div id="wifioffrow" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;font-size:.85rem">
       Turn off for <input id="wifimins" type="number" min="1" max="1440" step="1" value="1" style="width:4.5rem">
       <select id="wifiunit"><option value="1">minutes</option><option value="60" selected>hours</option></select>
-      <button id="wifioff">Turn Wi-Fi off</button>
+      <button id="wifioff" title="Until then Pi1 is reachable only through this page over the USB cable; Copy to Pi1 and ssh will not work. Turn it back on here at any time.">Turn Wi-Fi off</button>
       <span class="muted" style="font-size:.75rem">up to 24 hours</span>
     </div>
     <button id="wifion" style="display:none">Turn Wi-Fi back on now</button>
@@ -2045,6 +2045,12 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.7',items:[
+   {t:'Warnings fade by themselves (Preferences → Messages, default 2 s)',k:'toast'},
+   {t:'An error clears when its cause does: a failed note on the next save, a save error when Save to device works',k:'toasterr'},
+   {t:'Messages can appear next to the mouse instead — never blocking a click (Preferences → Messages)',k:'prefs'},
+   {t:'Floating window: 📣 Messages — engine restarting, back, updated; profile reloading; Wi-Fi on/off',k:'focuschip'},
+   {t:'Turning Pi1\'s Wi-Fi off no longer asks first; the explanation is the button\'s hover tip',k:'wifioff'}]},
  {v:'31.6',items:[
    {t:'Test → Typing: the keyboard used most recently is chosen as “Keyboard under test” when the tab opens',k:'testkdev'},
    {t:'Test → Typing: at Finish the run is filed under the keyboard you actually typed on (unless you chose one by hand)',k:'testkdev'},
@@ -2996,27 +3002,64 @@ const _msgLog=[];
 function _hms(d){return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});}
 // 30.23: an error given a `key` clears itself when toastClear(key) says the
 // thing it was about has since worked (a retried read that succeeded).
-function toastClear(prefix){
-  if(!toast._errKey||!String(toast._errKey).startsWith(prefix))return;
-  const e=$('toasterr');if(e)e.style.display='none';
-  toast._errKey=null;toast('the retry worked — error cleared');}
-function toast(m,bad,key){const t=$('toast');if(bad)toast._errKey=key||null;t.textContent=m;t.style.color=bad?'var(--err)':'var(--ok)';
-clearTimeout(toast._t);toast._t=setTimeout(()=>t.textContent='',3500);
-const now=new Date();_msgLog.push({t:now,m:String(m),bad:!!bad});
+function toastClear(prefix,quiet){
+  const k=toast._errKey,e=$('toasterr');
+  // 31.7: '' clears an error with no key (Save to device worked)
+  if(prefix===''?k!=null:(k==null||!String(k).startsWith(prefix)))return;
+  if(!e||e.style.display==='none'){toast._errKey=null;return;}
+  e.style.display='none';
+  toast._errKey=null;if(!quiet)toast('the retry worked — error cleared');}
+/* 31.7 (2026-12-22): toast(m,'warn') is a warning -- shown like an error,
+   gone after Preferences → Messages "fade after" (default 2 s). An error
+   (bad=true) given a key stays until toastClear(key) says its cause has since
+   worked; Save to device succeeding clears an error keyed 'save' or with no
+   key. With "by the mouse" chosen, messages appear beside the last click
+   (pointer-events:none: they never block a click) and fade. */
+function msgPrefs(){let m={};try{m=(PREFS&&PREFS.msg)||{};}catch(_){}   // PREFS is declared further down: a toast during load must not throw
+  return{fade:+m.fade>0?+m.fade:2,where:m.where==='mouse'?'mouse':'bar',
+  side:m.side||'below-right',minw:+m.minw||160,maxw:+m.maxw||360,maxh:+m.maxh||140,room:m.room==='clamp'?'clamp':'flip',errfade:+m.errfade>0?+m.errfade:6,flashmax:+m.flashmax>0?+m.flashmax:2};}
+let _ptr={x:0,y:0,t:0};
+document.addEventListener('pointerdown',e=>{_ptr={x:e.clientX,y:e.clientY,t:Date.now()};},true);
+function msgByMouse(m,kind){
+  const P=msgPrefs(),d=document.createElement('div');
+  d.className='msgmouse';d.textContent=(kind==='ok'?'':'⚠ ')+m;
+  d.style.cssText=`position:fixed;z-index:9999;pointer-events:none;min-width:${P.minw}px;max-width:${P.maxw}px;max-height:${P.maxh}px;`
+    +`overflow:hidden;padding:.35rem .55rem;border-radius:6px;font-size:.82rem;background:var(--panel);color:${kind==='ok'?'var(--ok)':kind==='warn'?'var(--warn)':'var(--err)'};`
+    +'border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.25);transition:opacity .4s;opacity:1';
+  document.body.appendChild(d);
+  const r=d.getBoundingClientRect(),W=innerWidth,H=innerHeight,g=12;
+  const x0=_ptr.t?_ptr.x:W/2,y0=_ptr.t?_ptr.y:H/2;
+  let [vy,hx]=P.side.split('-');
+  const fitX=h=>h==='right'?x0+g+r.width<=W:x0-g-r.width>=0, fitY=v=>v==='below'?y0+g+r.height<=H:y0-g-r.height>=0;
+  if(P.room==='flip'){if(!fitX(hx))hx=hx==='right'?'left':'right';if(!fitY(vy))vy=vy==='below'?'above':'below';}
+  let x=hx==='right'?x0+g:x0-g-r.width,y=vy==='below'?y0+g:y0-g-r.height;
+  x=Math.max(4,Math.min(W-r.width-4,x));y=Math.max(4,Math.min(H-r.height-4,y));
+  d.style.left=x+'px';d.style.top=y+'px';
+  const secs=kind==='bad'?Math.max(P.errfade,P.fade):P.fade;
+  setTimeout(()=>{d.style.opacity='0';setTimeout(()=>d.remove(),450);},secs*1000);}
+function toast(m,bad,key){const t=$('toast');const warn=bad==='warn';if(warn)bad=false;
+const P=msgPrefs();
+if(bad)toast._errKey=key==null?null:key;
+t.textContent=m;t.style.color=bad?'var(--err)':warn?'var(--warn)':'var(--ok)';
+clearTimeout(toast._t);toast._t=setTimeout(()=>t.textContent='',warn?P.fade*1000:3500);
+const now=new Date();_msgLog.push({t:now,m:String(m),bad:!!bad,warn});
 if(_msgLog.length>1000)_msgLog.shift();
-if(bad){const e=$('toasterr'),x=$('toasterrtxt');
+if(P.where==='mouse'){t.textContent='';try{msgByMouse(String(m),bad?'bad':warn?'warn':'ok');}catch(_){}
+  if(bad){const e=$('toasterr');if(e)e.style.display='none';}}
+else if(bad){const e=$('toasterr'),x=$('toasterrtxt');
   if(e&&x){x.textContent='⚠ '+_hms(now)+'  '+m;e.style.display='';t.textContent='';}}
-if($('msglog')&&$('msglog').style.display!=='none')renderMsgLog();}
+if($('msglog')&&$('msglog').style.display!=='none')renderMsgLog();
+try{perfMsgFromToast(String(m),!!bad);}catch(_){}}
 function renderMsgLog(){const el=$('msglog');if(!el)return;
   el.innerHTML=_msgLog.length
     ?'<div class="muted" style="margin-bottom:.3rem">This page’s messages, newest first — page memory only.</div>'
-     +_msgLog.slice().reverse().map(r=>`<div style="padding:.1rem 0;border-bottom:1px solid var(--line)${r.bad?';color:var(--err)':''}">`
-       +`<span class="muted">${r.t.toLocaleDateString()} ${_hms(r.t)}</span> ${r.bad?'⚠ ':''}${esc(r.m)}</div>`).join('')
+     +_msgLog.slice().reverse().map(r=>`<div style="padding:.1rem 0;border-bottom:1px solid var(--line)${r.bad?';color:var(--err)':r.warn?';color:var(--warn)':''}">`
+       +`<span class="muted">${r.t.toLocaleDateString()} ${_hms(r.t)}</span> ${r.bad||r.warn?'⚠ ':''}${esc(r.m)}</div>`).join('')
     :'<div class="muted">No messages since this page was loaded.</div>';}
 document.addEventListener('click',ev=>{
   const b=ev.target.closest&&ev.target.closest('#msglogbtn,#toasterrx,#msglog');
   const lg=$('msglog');
-  if(b&&b.id==='toasterrx'){$('toasterr').style.display='none';return;}
+  if(b&&b.id==='toasterrx'){$('toasterr').style.display='none';toast._errKey=null;return;}
   if(b&&b.id==='msglogbtn'){if(!lg)return;
     lg.style.display=lg.style.display==='none'?'':'none';
     if(lg.style.display!=='none')renderMsgLog();return;}
@@ -3030,6 +3073,7 @@ const LIVE_STALE_MS=15000;   // silence beyond this is reported as stale
 
 function markAlive(){
   _lastRx=Date.now();
+  if(_perfStale){_perfStale=false;perfMsg('Pi1 answering again','done');}
   const el=$('conn');
   if(el&&el.classList.contains('stale')){
     el.className='status on';el.textContent='connected';}}
@@ -3038,6 +3082,7 @@ function checkLive(){
   if(!device)return;
   const el=$('conn');if(!el)return;
   if(Date.now()-_lastRx>LIVE_STALE_MS){
+    if(!_perfStale){_perfStale=true;perfMsg('Pi1 not answering — the engine may be restarting (a push); typing may lag','busy');}
     el.className='status stale';
     el.textContent='not responding — reconnect';
     el.title='No reply from the Pi for '
@@ -3147,6 +3192,7 @@ function onReport(e){
   else if(t===ACK){
     // 20.3: the toast says what the ack ended (a read or a save).
     toast(_lastOp==='put'?'✓ saved (hot-reloads ~2s)':'✓ done');
+    if(_lastOp==='put'){toastClear('save',true);toastClear('',true);}   // 31.7
     if(_lastOp==='put'&&--_putPending<=0)saveDone();             // 29.9
     _lastOp=null;}
   else if(t===ERR){const m=new TextDecoder().decode(d.slice(1)).replace(/\0+$/,'');
@@ -3170,7 +3216,7 @@ normalize();snapCfg();render();updateCurProf();initTz();updateOsBtn();featureApp
       else if(fid===8){testRuns=testApplyLabels((obj&&obj.runs)||[]);testHistMeta=obj||{};renderTestHistory();}
       else if(fid===FROM_MAC_FID){_ffMacPrev=fromMacPreview((obj||{}).text);_ffMacBig=String((obj||{}).text||'').length>40000;const w=_fromMacWaiters;_fromMacWaiters=[];w.forEach(r=>r(obj||{}));}   // 30.27; 30.32 its preview
       else if(fid===3){
-        lastEng=obj;adoptEffective(obj);adoptAdvertised(obj);updateConStat();
+        lastEng=obj;try{perfMsgEngine(obj);}catch(_){}try{liveUsageAdopt(obj.usage_live);}catch(e){console.warn('usage_live',e);}adoptEffective(obj);adoptAdvertised(obj);updateConStat();
         try{tcWarnShow();}catch(e){}   // 30.28
         if($('mwsec')&&$('mwsec').open)try{renderMouseWrite();}catch(e){}   // 29.2
         // 26.5: the Test tab asks for a FRESH status at the start and end of
@@ -3518,7 +3564,7 @@ function pfResult(text){
   if(text.startsWith('corpus read failed')){_corpusAsked=false;toast(text,true);return;}
   if(text.startsWith('USAGE')){
     _usageWait=false;
-    try{ usageData=unpackUsage(JSON.parse(text.slice(text.indexOf('\n')+1)));
+    try{ usageData=unpackUsage(JSON.parse(text.slice(text.indexOf('\n')+1)));liveUsageRebase();
          renderUsage(); renderTrack(); renderTraining();
          if(typeof renderOptChars==='function') renderOptChars();   // 28.3
                                                                     // : co
@@ -6659,7 +6705,7 @@ function addComboSel(dev,u,canonIn){
     +'but not a combo: holding every click back for the combo window would '
     +'delay that button. For “button + button”, give one button Hold → Layer '
     +'and map the other on that layer.';
-  if(isBtnMc(canon)&&sel&&sel.type==='combo'){toast(BTN_NO_COMBO,true);return;}
+  if(isBtnMc(canon)&&sel&&sel.type==='combo'){toast(BTN_NO_COMBO,'warn');return;}
   window._comboMemberDevs=window._comboMemberDevs||{};
   // ---- extend / shrink the CURRENT selection -------------------------------
   let keys=[],md={},curOs='',curAction=null,curWin=60,curDev=null;
@@ -6748,7 +6794,7 @@ function addComboSel(dev,u,canonIn){
     toast(modsName(mods)+' + '+(bL>0?layerName(bL)+' + ':'')+mcName(canon2)
       +': choose what it does — nothing is written until you do');
     return;}
-  if(keys.some(isBtnMc)){toast(BTN_NO_COMBO,true);render();return;}
+  if(keys.some(isBtnMc)){toast(BTN_NO_COMBO,'warn');render();return;}
   // ---- otherwise a plain multi-key combo ----------------------------------
   const id=comboIdFor(keys);
   cfg.combos=cfg.combos||{};
@@ -7222,7 +7268,7 @@ function applyStagedAddition(){
       await saveAdditions();
       toast(`"${name}" added and saved`);
       gotoAdditionGroup(name);                 // 2.3.1: jump to what you added
-    }catch(err){toast('save failed: '+err.message,true);}
+    }catch(err){toast('save failed: '+err.message,true,'save');}
   })();}
 // 2.3.1: open and scroll to the group an addition landed in
 function gotoAdditionGroup(name){
@@ -7714,7 +7760,7 @@ window.saveClips=async()=>{
                  +'on this page will be lost.')){
         await getFile(6);renderClips();}
       return;}
-    toast('save failed: '+m,true);}};
+    toast('save failed: '+m,true,'save');}};
 /* 19.6: browse and restore the Pi's timestamped backups over the profile
    channel; the engine hot-reloads and the UI re-reads. */
 let _bkList=null;
@@ -9442,7 +9488,14 @@ const PK_PALETTE=['#2563eb','#d97706','#7c3aed','#0891b2','#db2777','#65a30d'];
 function pkPiStage(pi){
   const tg=pi.target||PK_TARGET;
   return {s:pi.stage,r:pi.rate/tg,per:pi.rate,t:tg,active:pi.active,weeks:pi.weeks};}
+// 31.8: a use since the last usage read (the engine's usage_live) lifts
+// "unused" to "learning" at once, instead of after the next usage read.
 function pkStage(id,counts){
+  const st=_pkStage0(id,counts);
+  if(st.s==='unused'){const c=counts&&counts.get(_chordNorm(id));
+    if(c&&c.live>0)return Object.assign({},st,{s:'learning',live:c.live});}
+  return st;}
+function _pkStage0(id,counts){
   // 30.31: linked shortcuts are judged together, by the rule below
   if(linkOf(id)){const t=+(((cfg&&cfg.kbd_rate)||{})[id])||PK_TARGET,per=linkRate(id,counts);
     if(!per)return {s:'unused',r:0,per,t};
@@ -9842,7 +9895,9 @@ async function focusFloat(){
   if(!focusWin){
     // 31.4: a plain popup opens at the top right of the screen
     const sz=ffSize(),sc=window.screen||{},L=(sc.availLeft||0)+(sc.availWidth||1200)-sz.w-8,T=(sc.availTop||0)+8;
-    try{focusWin=window.open('','hidfocus',`popup,width=${sz.w},height=${sz.h},left=${L},top=${T}`);}catch(e){focusWin=null;}
+    try{focusWin=window.open('','hidfocus',ffPosFeat('main')||`popup,width=${sz.w},height=${sz.h},left=${L},top=${T}`);}catch(e){focusWin=null;}
+    try{const p=ffPosFor('main');if(focusWin&&p){focusWin.moveTo(p.left,p.top);focusWin.resizeTo(p.width,p.height);}}catch(_){}   // 31.8
+    if(focusWin)focusWin._ffPopup=true;
     if(focusWin&&why)toast('floating window opened as a normal window (stays on top only in Edge/Chrome 116+: '+why+')');}
   if(!focusWin){toast('the browser would not open a window — allow pop-ups for this page',true);return;}
   focusWin.document.title='Focus';
@@ -9854,6 +9909,8 @@ async function focusFloat(){
 // 30.36: the listeners a floating window needs -- the main one, and any
 // section popped out into its own window.
 function ffWinBind(win){
+  win.document.addEventListener('click',e=>{const p=e.target.closest&&e.target.closest('[data-ffpos]');   // 31.8
+    if(p){e.preventDefault();const[k,how]=p.dataset.ffpos.split(':');ffPosSave(k,how,win);return;}});
   win.document.addEventListener('click',e=>{const b=e.target.closest('[data-ff]');if(!b)return;
     const i=+b.dataset.i;
     if(b.dataset.ff==='rm')focusRemove(i);
@@ -9867,6 +9924,13 @@ function ffWinBind(win){
     const shut=ffShut(),a=s.dataset.ffapp;if(s.open)shut.delete(a);else shut.add(a);
     try{localStorage.setItem('hc.ffshut',JSON.stringify([...shut]));}catch(_){}},true);
   win.document.addEventListener('mouseover',e=>{if(e.target.closest&&e.target.closest('[data-ff="frommac"]'))focusMacPeek();});
+  win.document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.fftxq)ffTxFilter(e.target);});   // 31.8
+  // a hit pressed keeps the focus in the search, so no redraw replaces it mid-click
+  win.document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('[data-fftxhits] [data-fftx]'))e.preventDefault();});
+  win.document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.fftxq){
+    const b=ffTxFilter(e.target);if(b){e.preventDefault();ffTxRun(e.target.ownerDocument,b.dataset.fftx);}}});
+  win.document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.ffwifimins){   // 31.8
+    wifiMinutesSet(+e.target.value);renderFocusFloat();}});
   focusDragBind(win.document);
   ffBind(win.document);}
 /* 30.34: below the focus cards, per app, the first three chosen shortcuts
@@ -9887,10 +9951,10 @@ function renderFocusFloat(flash){
   // 30.36: never redraw under a box being typed in (it would wipe it); the
   // blur that ends the typing redraws.
   const _ae=focusWin.document.activeElement;
-  if(_ae&&_ae.tagName==='TEXTAREA'){focusWin._ffPending=true;return;}
+  if(_ae&&(_ae.tagName==='TEXTAREA'||(_ae.dataset&&_ae.dataset.fftxq))){focusWin._ffPending=true;return;}
   for(const[k,w]of Object.entries(ffPop)){
     const a=w.closed?null:w.document.activeElement;
-    if(a&&a.tagName==='TEXTAREA'){focusWin._ffPending=true;return;}}
+    if(a&&(a.tagName==='TEXTAREA'||(a.dataset&&a.dataset.fftxq))){focusWin._ffPending=true;return;}}
   // 29.24.2 (2026-10-09): the window uses Canvas/CanvasText with
   // color-scheme set.
   const hi=getComputedStyle(document.documentElement).getPropertyValue('--hi').trim()||'#2563eb';
@@ -9923,11 +9987,11 @@ function renderFocusFloat(flash){
     +`<span style="font-size:.72rem;opacity:.8">${esc(_ffMacMsg)}</span></div>`
     +focusNextHTML(counts);
   // 30.36: sections, in the order he dragged them into (this browser).
-  const parts={note:ffNoteHTML(),sn:snoteHTML('ff'),focus:focusHTML,clip:ffClipHTML(),tx:ffTxHTML()};
+  const parts={note:ffNoteHTML(),sn:snoteHTML('ff'),focus:focusHTML,clip:ffClipHTML(),tx:ffTxHTML(),msg:ffMsgHTML()};
   const row=ffLayout()==='row';
   const here=ffPinned(ffOrder()).filter(k=>!ffPop[k]||ffPop[k].closed);   // 31.4
   d.body.innerHTML=`<div style="display:flex;justify-content:flex-end;font-size:.7rem;opacity:.75">
-      <a href="#" data-fffit="1" title="shrink or grow the window to fit what it holds" style="color:inherit;margin-right:.6rem">⤡ fit</a>
+      ${focusWin._ffPopup?ffPosLinks('main','margin-right:.6rem;'):''}<a href="#" data-fffit="1" title="shrink or grow the window to fit what it holds" style="color:inherit;margin-right:.6rem">⤡ fit</a>
       <a href="#" data-fflay="1" title="sections ${row?'stacked (up/down)':'side by side (left/right)'}" style="color:inherit">${row?'⇅ stack':'⇄ side by side'}</a></div>
     <div style="display:flex;gap:.4rem;align-items:flex-start">
     <nav style="position:sticky;top:0;display:flex;flex-direction:column;gap:.25rem;padding-top:.1rem">${   /* 31.4: icons down the left */
@@ -9940,15 +10004,41 @@ function renderFocusFloat(flash){
     w.document.body.innerHTML=ffSection(k,parts[k],false,true);
     ffNoteGrow(w.document.getElementById('ffnote'));}
   ffNoteGrow(d.getElementById('ffnote'));
+  for(const doc of [d,...Object.values(ffPop).filter(w=>!w.closed).map(w=>w.document)]){   // 31.8
+    const q=doc.querySelector('[data-fftxq]');if(q&&q.value)ffTxFilter(q);}
   if(flash)setTimeout(()=>renderFocusFloat(false),700);}
 /* 30.36: the floating window in sections -- the HID Note box, the
    shortcuts being learned, and Copy & Paste slots kept in this browser only.
    ⠿ on a section's title drags it up or down (hc.ffsec). */
-const FF_SECS={note:'✎ HID Note',sn:'🗒 Special Notes',focus:'⌨ Learning',clip:'📋 Copy & Paste (this browser only)',tx:'✂ Text Transform'};
+const FF_SECS={note:'✎ HID Note',sn:'🗒 Special Notes',focus:'⌨ Learning',clip:'📋 Copy & Paste (this browser only)',tx:'✂ Text Transform',msg:'📣 Messages'};
+/* 31.7 (2026-12-22): things that slow the keyboard down, for the floating
+   window's Messages section -- Pi1 not answering (the engine restarting during
+   a push), the profile reloading after a save, a new engine version, Pi1's
+   Wi-Fi on. Page memory only; the newest 6. */
+const _perfMsgs=[];let _perfStale=false,_perfEngV=null;
+function perfMsg(m,state){
+  const last=_perfMsgs[_perfMsgs.length-1];
+  if(last&&last.m===m&&last.state===state){last.t=new Date();}
+  else{_perfMsgs.push({t:new Date(),m,state});while(_perfMsgs.length>6)_perfMsgs.shift();}
+  try{renderFocusFloat();}catch(_){}}
+function perfMsgFromToast(m,bad){
+  if(!bad&&/hot-reloads|engine reloads/.test(m)){
+    perfMsg('engine reloading the profile (~2 s)','busy');
+    clearTimeout(perfMsgFromToast._t);
+    perfMsgFromToast._t=setTimeout(()=>perfMsg('profile reloaded','done'),2500);}}
+function perfMsgEngine(eng){
+  const v=eng&&eng.engine_version;if(!v)return;
+  if(_perfEngV&&v!==_perfEngV)perfMsg('engine updated to '+v+' — done','done');
+  _perfEngV=v;}
+function ffMsgHTML(){
+  if(!_perfMsgs.length)return '<div style="font-size:.78rem;opacity:.7">Nothing slowing things down right now.</div>';
+  return _perfMsgs.slice().reverse().map(r=>`<div style="font-size:.8rem;padding:.08rem 0">`
+    +`<span style="opacity:.6;font-size:.7rem">${_hms(r.t)}</span> `
+    +`${r.state==='busy'?'⏳':r.state==='done'?'✓':'ℹ'} ${esc(r.m)}</div>`).join('');}
 function ffOrder(){
   let o=[];try{o=JSON.parse(localStorage.getItem('hc.ffsec')||'[]');}catch(_){}
   o=o.filter(k=>FF_SECS[k]);
-  for(const k of ['note','sn','focus','clip','tx'])if(!o.includes(k)){
+  for(const k of ['note','sn','focus','clip','tx','msg'])if(!o.includes(k)){
     if(k==='sn'){const i=o.indexOf('note');o.splice(i<0?0:i+1,0,k);}else o.push(k);}   // 31.4: Special Notes after the HID Note
   if(!snoteClips().length)o=o.filter(k=>k!=='sn');
   return o;}
@@ -9986,8 +10076,42 @@ function ffSection(k,inner,row,popped){
     <div style="display:flex;gap:.3rem;align-items:center;font-size:.72rem;opacity:.75">
       ${popped?'':`<span class="fsgrip" data-sec="${k}" title="drag to move this section" style="cursor:grab;user-select:none;touch-action:none">⠿</span>`}${FF_SECS[k]}
       ${popped?'':`<span style="margin-left:auto;display:flex;gap:.35rem">${pinA('top','⤒','Pin to top')}${pinA('bottom','⤓','Pin to bottom')}</span>`}
-      <a href="#" data-ffpop="${k}" title="${popped?'put this section back in the floating window':'open this section in its own window'}" style="${popped?'margin-left:auto;':''}color:inherit;text-decoration:none">${popped?'⤓ back':'⧉'}</a></div>
+      ${popped?ffPosLinks(k,'margin-left:auto;'):''}<a href="#" data-ffpop="${k}" title="${popped?'put this section back in the floating window':'open this section in its own window'}" style="${popped?'':'margin-left:auto;'}color:inherit;text-decoration:none">${popped?'⤓ back':'⧉'}</a></div>
     ${inner}</section>`;}
+/* 31.8 (2026-12-22): a broken-out window remembers where it goes
+   (hc.ffpos, this browser): "📌 here" for this monitor, "📌 any" as
+   fractions of the screen for any monitor, so the windows can be tiled into a
+   layout of his own. A position saved for the monitor it opens on wins over
+   the relative one. Picture-in-picture windows place themselves; this is for
+   popups (sections, and the floating window when it opens as one). */
+function ffPosAll(){try{return JSON.parse(localStorage.getItem('hc.ffpos')||'{}')||{};}catch(_){return{};}}
+function ffMonKey(sc){return [sc.availLeft||0,sc.availTop||0,sc.availWidth||0,sc.availHeight||0].join(',');}
+function ffPosLinks(k,lead){
+  const a=ffPosAll()[k]||{},mon=a.mon&&a.mon[ffMonKey(window.screen||{})];
+  const L=(w,t,txt,on)=>`<a href="#" data-ffpos="${k}:${w}" title="${t}" style="color:inherit;text-decoration:none;${on?'font-weight:700;opacity:1':'opacity:.6'}">${txt}</a>`;
+  return `<span style="${lead}display:flex;gap:.35rem">${L('mon','open this window here, at this size, on this monitor','📌 here',!!mon)}`
+    +`${L('rel','open it at this place and size relative to any monitor (a fraction of the screen)','📌 any',!!a.rel)}`
+    +`${mon||a.rel?L('forget','forget its saved position','✕',false):''}</span>`;}
+function ffPosSave(k,how,w){
+  const all=ffPosAll(),a=all[k]=all[k]||{},sc=w.screen||{};
+  if(how==='forget'){delete all[k];}
+  else{const x=w.screenX,y=w.screenY,W=w.outerWidth,H=w.outerHeight;
+    if(how==='mon')(a.mon=a.mon||{})[ffMonKey(sc)]={x,y,w:W,h:H};
+    else{const aw=sc.availWidth||1,ah=sc.availHeight||1;
+      a.rel={x:(x-(sc.availLeft||0))/aw,y:(y-(sc.availTop||0))/ah,w:W/aw,h:H/ah};}}
+  try{localStorage.setItem('hc.ffpos',JSON.stringify(all));}catch(_){}
+  toast(how==='forget'?'saved position forgotten':how==='mon'?'it will open here on this monitor':'it will open at this place on any monitor');
+  renderFocusFloat();}
+// {left,top,width,height} to open k at, or null
+function ffPosFor(k){
+  const a=ffPosAll()[k];if(!a)return null;const sc=window.screen||{};
+  const m=a.mon&&a.mon[ffMonKey(sc)];if(m)return{left:m.x,top:m.y,width:m.w,height:m.h};
+  if(a.rel){const aw=sc.availWidth||1200,ah=sc.availHeight||800,r=a.rel;
+    return{left:Math.round((sc.availLeft||0)+r.x*aw),top:Math.round((sc.availTop||0)+r.y*ah),
+      width:Math.max(160,Math.round(r.w*aw)),height:Math.max(100,Math.round(r.h*ah))};}
+  return null;}
+function ffPosFeat(k,w,h){const p=ffPosFor(k);
+  return p?`popup,width=${p.width},height=${p.height},left=${p.left},top=${p.top}`:null;}
 /* 30.36: a section in its own window. ffPop maps section -> window; the main
    floating window leaves popped sections out, and one renderFocusFloat
    draws them all. Closing a popped window puts its section back. */
@@ -9995,7 +10119,8 @@ const ffPop={};
 function ffPopOut(k){
   if(ffPop[k]&&!ffPop[k].closed){ffPop[k].focus();return;}
   let w=null;
-  try{w=window.open('','hidff_'+k,'popup,width=340,height=260');}catch(_){}
+  try{w=window.open('','hidff_'+k,ffPosFeat(k)||'popup,width=340,height=260');}catch(_){}
+  try{const p=ffPosFor(k);if(w&&p){w.moveTo(p.left,p.top);w.resizeTo(p.width,p.height);}}catch(_){}   // 31.8
   if(!w){toast('the browser would not open a window — allow pop-ups for this page',true);return;}
   w.document.title=FF_SECS[k];w.document.documentElement.style.colorScheme='light dark';
   ffPop[k]=w;
@@ -10011,13 +10136,29 @@ function ffTxHTML(){
   let v='';try{v=localStorage.getItem('hc.fftx')||'';}catch(_){}
   let L=[];try{L=txAll();}catch(_){}
   const pins=L.filter(x=>x.primary),rest=L.filter(x=>!x.primary);
-  return `<textarea id="fftx" rows="3" placeholder="paste text, then pick a transform"
+  // 31.8 (2026-12-22): a search first; it shows every matching transform
+  // as a button (ffTxFilter), Enter runs the first.
+  return `<input type="search" data-fftxq="1" value="${esc(_fftxQ)}" placeholder="🔎 search transforms — Enter runs the first" autocomplete="off"
+      style="width:100%;box-sizing:border-box;font-size:.78rem;margin-bottom:.2rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">
+    <div data-fftxhits style="display:none;flex-wrap:wrap;gap:.2rem;margin-bottom:.2rem">${L.map(x=>
+      `<button data-fftx="${esc(x.id)}" data-fftxk="${esc((x.label+' '+txDesc(x.id).split('\n')[0]).toLowerCase())}" style="font-size:.72rem;display:none" title="${esc(txDesc(x.id).split('\n')[0])}">${esc(x.label)}</button>`).join('')}</div>
+    <textarea id="fftx" rows="3" placeholder="paste text, then pick a transform"
       style="width:100%;box-sizing:border-box;font:.8rem ui-monospace,monospace;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(v)}</textarea>
     <div style="display:flex;flex-wrap:wrap;gap:.2rem;margin-top:.15rem">
       ${pins.map(x=>`<button data-fftx="${esc(x.id)}" style="font-size:.72rem" title="${esc(txDesc(x.id).split('\n')[0])}">${esc(x.label)}</button>`).join('')}
       ${rest.length?`<select data-fftxsel style="font-size:.72rem"><option value="">more…</option>${rest.map(x=>`<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select>`:''}
       <button data-fftxundo title="put back the text before the last transform" style="font-size:.72rem">↶</button>
       <button data-fftxcopy title="copy the box" style="font-size:.72rem">📋</button></div>`;}
+let _fftxQ='';
+function ffTxFilter(inp){
+  _fftxQ=inp.value;
+  const doc=inp.ownerDocument,q=inp.value.trim().toLowerCase(),hits=doc.querySelector('[data-fftxhits]');
+  if(!hits)return null;let first=null;
+  hits.style.display=q?'flex':'none';
+  for(const b of hits.querySelectorAll('button')){
+    const on=!!q&&q.split(/\s+/).every(w=>b.dataset.fftxk.includes(w));
+    b.style.display=on?'':'none';if(on&&!first)first=b;}
+  return first;}
 function ffTxRun(doc,id){
   const box=doc.getElementById('fftx');if(!box||!id)return;
   let r;
@@ -10028,7 +10169,7 @@ function ffTxRun(doc,id){
 function ffNoteHTML(){
   let v='';try{v=localStorage.getItem('hc.ffnote')||'';}catch(_){}
   const busy=!!window._ffNoteSent;           // 31.4: sent, not yet saved
-  return `<textarea id="ffnote" rows="2" spellcheck="true"${busy?' readonly':''} placeholder="New HID Note — ⌘/Ctrl+Enter saves"
+  return `<textarea id="ffnote" rows="1" spellcheck="true"${busy?' readonly':''} placeholder="New HID Note — ⌘/Ctrl+Enter saves"
     style="${busy?'opacity:.55;':''}width:100%;box-sizing:border-box;font:inherit;font-size:.82rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(v)}</textarea>`;}
 /* 31.4: Special Notes boxes -- one per note rule other than HID Notes
    (Questions, RStudio ...), saved with the engine's `snote` command into that
@@ -10083,7 +10224,7 @@ function snoteBind(doc){
     snoteAll(c).forEach(o=>{o.readOnly=true;o.style.opacity='.55';});
     pfCmd('snote '+c+'\n'+v);
     setTimeout(()=>{if(busy[c]===v){delete busy[c];snoteAll(c).forEach(o=>{o.readOnly=false;o.style.opacity='';});
-      toast('no answer from Pi1 — the note is still in the box',true);}},20000);});}
+      toast('no answer from Pi1 — the note is still in the box',true,'snote:'+c);}},20000);});}
 function snoteDone(text){
   const m=/^SNOTE saved (.*)$/.exec(text),busy=window._snoteSent||{};
   const c=m?m[1]:window._snoteLast;
@@ -10091,16 +10232,16 @@ function snoteDone(text){
   const v=busy[c];delete busy[c];
   if(m){if(v!=null&&(snoteTxt()[c]||'').trim()===v)snoteTxtSet(c,'');
     snoteAll(c).forEach(o=>{if(v!=null&&o.value.trim()===v)o.value='';o.readOnly=false;o.style.opacity='';});
-    toast('🗒 saved to '+c);}
+    toast('🗒 saved to '+c);toastClear('snote:'+c,true);}
   else{snoteAll(c).forEach(o=>{o.readOnly=false;o.style.opacity='';});
-    toast('✗ '+text.replace(/^SNOTE failed: /,'')+' — the note is still in the box',true);}}
+    toast('✗ '+text.replace(/^SNOTE failed: /,'')+' — the note is still in the box',true,'snote:'+c);}}
 /* 31.0 (2026-12-17): the HID Note box grows with its text, up to 60% of
    its window; a size dragged by hand wins until the window redraws. */
 function ffNoteGrow(t){
   if(!t||t.dataset.sized)return;
   const H=(t.ownerDocument.defaultView||window).innerHeight||600;
   t.style.height='auto';
-  t.style.height=Math.min(Math.max(t.scrollHeight+2,40),Math.round(H*0.6))+'px';
+  t.style.height=Math.min(Math.max(t.scrollHeight+2,26),Math.round(H*0.6))+'px';   // 31.8: one line when empty
   t.dataset.fitH=t.offsetHeight;}
 /* 31.0: five slots to start; ＋ adds more (as many again; Shift +1;
    Option +10; its label previews the number while a modifier is held),
@@ -10169,7 +10310,7 @@ function ffBind(doc){
       t.readOnly=true;t.style.opacity='.55';
       window._qnoteSent=v;window._ffNoteSent=v;qnoteStat('saving');pfCmd('note '+v);
       setTimeout(()=>{if(window._ffNoteSent===v){window._ffNoteSent=null;renderFocusFloat();
-        toast('no answer from Pi1 — the note is still in the box',true);}},20000);}
+        toast('no answer from Pi1 — the note is still in the box',true,'note');}},20000);}
     else if(t.dataset&&t.dataset.ffclip!=null&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();t.blur();}
     else if(t.dataset&&t.dataset.ffnoteid!=null){
       if(e.key==='Escape'){e.preventDefault();t.dataset.cancel='1';ffNoteSave(t);}
@@ -10278,7 +10419,7 @@ function focusSeen(txt){
   for(const id of focusIds()){
     const want=focusReport(id);if(!want)continue;
     const on=bits===want.mods&&keys.includes(want.key);
-    if(on&&!_focusOn[id]){focusUsed[id]=(focusUsed[id]||0)+1;renderFocusChip();renderFocusFloat(true);
+    if(on&&!_focusOn[id]&&!window._liveSeen){focusUsed[id]=(focusUsed[id]||0)+1;renderFocusChip();renderFocusFloat(true);
       const c=$('focuschip');if(c){c.classList.remove('fcflash');void c.offsetWidth;c.classList.add('fcflash');}}
     _focusOn[id]=on;}}
 /* 30.16: drag a focus card by its ⠿ to reorder. Pointer events on the
@@ -10317,7 +10458,40 @@ function _usageByNorm(){
   for(const[id,v]of Object.entries((typeof usageData!=='undefined'&&usageData&&usageData.shortcuts)||{})){
     const k=_chordNorm(id),o=m.get(k)||{count:0,per_week:0};
     o.count+=v.count||0;o.per_week=Math.round((o.per_week+(v.per_week||0))*100)/100;m.set(k,o);}
+  // 31.8: uses since the last usage read, from the engine status
+  for(const[k,n]of _liveSince()){const o=m.get(k)||{count:0,per_week:0};o.count+=n;o.live=n;m.set(k,o);}
   return m;}
+/* 31.8 (2026-12-22): the engine's usage_live (shortcuts used since it
+   started, in every status read) keeps the Learning items current without
+   debug events. _liveBase is what it said when usage was last read, so a use
+   is counted once: in the usage read, or in the difference since. A count
+   that goes DOWN means the engine restarted: everything since is new. */
+let _liveNow=null,_liveBase=null,_livePrev=null;
+function _liveNorm(o){const m=new Map();for(const[id,n]of Object.entries(o||{})){const k=_chordNorm(id);m.set(k,(m.get(k)||0)+(+n||0));}return m;}
+function liveUsageRebase(){_liveBase=_liveNow?new Map(_liveNow):null;}
+function _liveSince(){const out=new Map();if(!_liveNow)return out;
+  for(const[k,n]of _liveNow){const b=_liveBase?(_liveBase.get(k)||0):0;const d=n>=b?n-b:n;if(d>0)out.set(k,d);}
+  return out;}
+function liveUsageAdopt(raw){
+  if(raw===undefined)return;                    // an engine before 31.8
+  const now=_liveNorm(raw);
+  if(_liveNow&&[..._liveNow].some(([k,n])=>(now.get(k)||0)<n))_liveBase=new Map();   // restarted
+  const prev=_livePrev;_livePrev=now;_liveNow=now;
+  if(_liveBase===null)_liveBase=new Map(now);   // first status seen: count from here (what came before is in, or will be in, a usage read)
+  window._liveSeen=true;
+  if(!prev)return;
+  let hits=0;
+  for(const id of focusIds()){const k=_chordNorm(id),d=(now.get(k)||0)-(prev.get(k)||0);
+    if(d>0){focusUsed[id]=(focusUsed[id]||0)+d;hits+=d;}}
+  if(hits){renderFocusChip();focusFlash(hits);}
+  else try{renderFocusFloat();}catch(_){}}
+// one flash per use, ~0.35 s each, for at most Preferences → Messages
+// "Learning flashes up to" seconds (default 2)
+function focusFlash(n){
+  const P=msgPrefs(),k=Math.max(1,Math.min(n,Math.floor(P.flashmax/0.35)));
+  let i=0;const go=()=>{renderFocusFloat(true);
+    const c=$('focuschip');if(c){c.classList.remove('fcflash');void c.offsetWidth;c.classList.add('fcflash');}
+    if(++i<k)setTimeout(go,700);};go();}
 /* 30.17.1: a chord in several sets (Ctrl+Shift+M is RStudio's and
    OneNote's) is described from the set it was CHOSEN from. `file` names
    that set; without it, the first set of the active OS wins, as before --
@@ -14774,17 +14948,18 @@ function qnoteDone(text){
     // 30.36: the floating window's box, when it was the one that sent it
     const fb=focusWin&&!focusWin.closed&&focusWin.document.getElementById('ffnote');
     if(window._ffNoteSent&&window._ffNoteSent===window._qnoteSent){
-      if(fb&&fb.value.trim()===window._ffNoteSent)fb.value='';
+      // 31.8: and it shrinks back to its first size, as the page's box does
+      if(fb&&fb.value.trim()===window._ffNoteSent){fb.value='';delete fb.dataset.sized;fb.style.height='';fb.style.width='';ffNoteGrow(fb);}
       try{localStorage.removeItem('hc.ffnote');}catch(_){}
       window._ffNoteSent=null;}
     if(fb){fb.readOnly=false;fb.style.opacity='';}
-    toast('✎ saved to HID Notes');}
+    toast('✎ saved to HID Notes');toastClear('note',true);}
   else{
     // 31.4: a failed save gives the floating window's box back
     const fb=focusWin&&!focusWin.closed&&focusWin.document.getElementById('ffnote');
     if(window._ffNoteSent===window._qnoteSent){window._ffNoteSent=null;
       if(fb){fb.readOnly=false;fb.style.opacity='';}}
-    toast('✗ '+text.replace(/^NOTE /,'')+' — the note is still in the box',true);}}
+    toast('✗ '+text.replace(/^NOTE /,'')+' — the note is still in the box',true,'note');}}
 
 /* 30.26: shared timings -- a named wait ($panel) used by two or more
    macros, in the shared table and every OS's. Changing one value here
@@ -19937,6 +20112,7 @@ const PF_TABS = [
   { id:'tx',     label:'Text Transform' },
   { id:'bench',  label:'Benchmark'      },
   { id:'os',     label:'OS'             },
+  { id:'msg',    label:'Messages'       },
   { id:'stats',  label:'Usage/Performance/Training' }
 ];
 
@@ -19965,6 +20141,54 @@ const pfHelp = (title, html) =>
   `<details class="pfhelp"><summary>${esc(title)}</summary><div>${html}</div></details>`;
 
 const PF_SECTIONS = {
+
+  // 31.7: how long messages stay, and where they appear
+  msg: () => {
+    const P = msgPrefs(), sel = (id, cur, opts) => `<select id="${id}">${opts.map(([v, t]) =>
+      `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+    return `
+    <div class="pfrow">
+      <label for="pf-msg-fade">Warnings fade after</label>
+      <input type="number" id="pf-msg-fade" min="0.5" max="60" step="0.5" value="${P.fade}" style="width:5rem"> s
+      ${pfHelp('What this changes', `
+        <p>A warning (for example "a mouse button can join a modifier … but
+        not a combo") disappears by itself after this long. Errors stay until
+        what caused them works -- a note that failed clears when the next one
+        saves, a save error when Save to device next works -- or until ✕.
+        Every message is still in the 🕘 message log. Kept in this browser only.</p>`)}
+    </div>
+    <div class="pfrow">
+      <label for="pf-msg-where">Messages appear</label>
+      ${sel('pf-msg-where', P.where, [['bar', 'in the message area (top of the page)'], ['mouse', 'next to the mouse']])}
+      ${pfHelp('What this changes', `
+        <p>"Next to the mouse" shows each message beside where you last
+        clicked, then fades it (errors after the time below). It never blocks
+        a click: clicks go straight through it.</p>`)}
+    </div>
+    <div class="pfrow">
+      <label for="pf-msg-side">Next to the mouse: where</label>
+      ${sel('pf-msg-side', P.side, [['below-right', 'below right'], ['below-left', 'below left'], ['above-right', 'above right'], ['above-left', 'above left']])}
+      <label class="inl">when there is no room ${sel('pf-msg-room', P.room, [['flip', 'move to the other side'], ['clamp', 'keep the side, push it on screen']])}</label>
+    </div>
+    <div class="pfrow">
+      <label>Next to the mouse: size</label>
+      width <input type="number" id="pf-msg-minw" min="80" max="800" step="10" value="${P.minw}" style="width:5rem">
+      to <input type="number" id="pf-msg-maxw" min="80" max="1200" step="10" value="${P.maxw}" style="width:5rem"> px,
+      height up to <input type="number" id="pf-msg-maxh" min="30" max="600" step="10" value="${P.maxh}" style="width:5rem"> px
+    </div>
+    <div class="pfrow">
+      <label for="pf-msg-errfade">Next to the mouse: errors fade after</label>
+      <input type="number" id="pf-msg-errfade" min="1" max="120" step="1" value="${P.errfade}" style="width:5rem"> s
+    </div>
+    <div class="pfrow">
+      <label for="pf-msg-flashmax">Learning: flash per use, up to</label>
+      <input type="number" id="pf-msg-flashmax" min="0.5" max="20" step="0.5" value="${P.flashmax}" style="width:5rem"> s
+      ${pfHelp('What this changes', `
+        <p>When a shortcut you are learning is used, the floating window and
+        the focus chip flash once per use (several uses since the last
+        status read flash several times), for no longer than this.</p>`)}
+    </div>`;
+  },
 
   // 29.29: the combined tab's own name
   stats: () => `
@@ -20196,6 +20420,9 @@ function pfInit(){
     else if(id === 'pf-evauto') (PREFS.look = PREFS.look || {}).evauto = e.target.checked;
     else if(id === 'pf-evsecs')
       (PREFS.look = PREFS.look || {}).evsecs = Math.min(3600, Math.max(1, Math.round(+e.target.value) || 60));
+    else if(id.startsWith('pf-msg-')){                     // 31.7
+      const k = id.slice(7), v = e.target.value;
+      (PREFS.msg = PREFS.msg || {})[k] = ['where', 'side', 'room'].includes(k) ? v : (+v > 0 ? +v : undefined); }
     else if(id === 'pf-hidebt' || id === 'pf-mwtab'){
       (PREFS.look = PREFS.look || {})[id === 'pf-hidebt' ? 'hidebt' : 'mwtab'] = e.target.checked; pfApplyTabs(); }
     else if(id === 'pf-headpad'){
@@ -20764,8 +20991,12 @@ function wifiRender(){
 }
 function wifiResult(text){
   if(text.startsWith('WIFI ERROR')){ toast(text.slice(11), true); return; }
+  const was = wifi && wifi.state;
   try{ wifi = JSON.parse(text.slice(text.indexOf('\n') + 1)); wifiAt = Date.now(); }
   catch(e){ toast('Wi-Fi status unreadable: ' + e.message, true); return; }
+  if(wifi.state !== was)                                                   // 31.7
+    perfMsg(wifi.state === 'off' ? 'Pi1\'s Wi-Fi off' : 'Pi1\'s Wi-Fi on — it can slow Bluetooth typing',
+      wifi.state === 'off' ? 'done' : 'info');
   wifiRender(); renderFocusFloat();
 }
 function wifiAsk(arg){
@@ -20777,6 +21008,8 @@ function wifiInit(){
   $('wifirefresh').onclick = () => wifiAsk('');
   $('wifion').onclick = () => wifiAsk('on');
   $('wifioff').onclick = () => wifiOffAsk(window);
+  const keep = () => { const m = wifiMinutes(); if(m) try{ localStorage.setItem('hc.wifimins', String(m)); }catch(_){} };
+  $('wifimins').onchange = keep; $('wifiunit').onchange = keep;   // 31.8
 }
 // the duration set on the Performance tab (the floating window uses it too)
 function wifiMinutes(){
@@ -20784,13 +21017,29 @@ function wifiMinutes(){
   const m = Math.round(n * u);
   return n > 0 && Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null;
 }
+// 31.7 (2026-12-22): no confirm -- it is undone with one click; what it
+// means is in WIFI_OFF_TIP, the buttons' hover text.
+const WIFI_OFF_TIP = 'Until then Pi1 is reachable only through this page over the USB cable;'
+  + ' Copy to Pi1 and ssh will not work. Turn it back on here at any time.';
 function wifiOffAsk(win){
   const mins = wifiMinutes();
   if(!mins){ toast('pick from 1 minute to 24 hours (Performance tab → Pi1\'s Wi-Fi)', true); return; }
-  if(win.confirm('Turn Pi1\'s Wi-Fi off for ' + wifiDur(mins * 60) + '?\n\nUntil then Pi1 is reachable only'
-      + ' through this page over the USB cable; Copy to Pi1 and ssh will not work.'
-      + ' You can turn it back on here at any time.'))
-    wifiAsk('off ' + mins);
+  wifiAsk('off ' + mins);
+}
+// 31.8: the floating window sets the same duration as the Performance tab
+const FF_WIFI_MINS = [[15,'15 min'],[30,'30 min'],[60,'1 h'],[120,'2 h'],[240,'4 h'],[480,'8 h'],[1440,'24 h']];
+function wifiMinutesSet(m){
+  const n = $('wifimins'), u = $('wifiunit'); if(!n || !u) return;
+  if(m >= 60 && m % 60 === 0){ n.value = m / 60; u.value = '60'; } else { n.value = m; u.value = '1'; }
+  try{ localStorage.setItem('hc.wifimins', String(m)); }catch(_){}
+}
+(function(){ try{ const m = +localStorage.getItem('hc.wifimins');
+  if(m >= 1 && m <= 1440){ const go = () => wifiMinutesSet(m);
+    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go(); } }catch(_){} })();
+function ffWifiMinsHTML(){
+  const m = wifiMinutes(), opts = FF_WIFI_MINS.some(o => o[0] === m) || !m ? FF_WIFI_MINS : FF_WIFI_MINS.concat([[m, wifiDur(m * 60)]]);
+  return '<select data-ffwifimins="1" title="how long the next 📶 turns Pi1\'s Wi-Fi off" style="font-size:.75rem">'
+    + opts.map(([v, t]) => `<option value="${v}"${v === m ? ' selected' : ''}>${t}</option>`).join('') + '</select>';
 }
 // 31.3.3: the floating window's Wi-Fi button, beside 📋
 function ffWifiHTML(){
@@ -20803,7 +21052,7 @@ function ffWifiHTML(){
   }
   const m = wifiMinutes();
   return '<button data-ff="wifi" title="Pi1\'s Wi-Fi is on' + (wifi.ssid ? ' (' + esc(wifi.ssid) + ')' : '')
-    + ' — click to turn it off' + (m ? ' for ' + wifiDur(m * 60) : '') + ' (duration set on the Performance tab)">📶 on</button>';
+    + ' — click to turn it off' + (m ? ' for ' + wifiDur(m * 60) : '') + '. ' + WIFI_OFF_TIP + '">📶 on</button>' + ffWifiMinsHTML();
 }
 function ffWifiClick(win){
   if(!device){ toast('connect first', true); return; }
