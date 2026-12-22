@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.10</title>
+<title>HID Config 31.10.1</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2045,6 +2045,8 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.10.1',items:[
+   {t:'🤖 ask works with the page opened as a file (through a relay on this Mac)',k:'snotepage'}]},
  {v:'31.10',items:[
    {t:'Floating window 📋 with Pi1’s Wi-Fi off: turns it on, collects the Mac’s copy, turns it off again',k:'focuschip'},
    {t:'Copy to Pi1 on the Mac keeps trying for 10 minutes when Pi1 is unreachable',k:'frommac'},
@@ -10300,8 +10302,11 @@ function snoteDone(text){
    Pi1 and the question is not saved as a note. The last three exchanges
    per box go with the next question; "clear" forgets them. */
 const SNOTE_AI_SYS='You answer questions typed into a small notes box. Be brief: a few short paragraphs at most, no preamble. Put any code, command or text meant to be copied in its own fenced code block.';
+// 31.10.1: a page opened as a file goes through the relay on :11435
+// (tools/mac/ollama_relay.py), since Ollama refuses origin "null".
+function aiDefaultUrl(){return location.protocol==='file:'?'http://127.0.0.1:11435':'http://localhost:11434';}
 function aiPrefs(){let p={};try{p=(PREFS&&PREFS.ai)||{};}catch(_){}
-  return{url:String(p.url||'http://localhost:11434').replace(/\/+$/,''),model:String(p.model||'gemma4:26b')};}
+  return{url:String(p.url||aiDefaultUrl()).replace(/\/+$/,''),model:String(p.model||'gemma4:26b')};}
 function aiUrlOk(u){try{const x=new URL(u);
   return /^https?:$/.test(x.protocol)&&['localhost','127.0.0.1','[::1]'].includes(x.hostname);}catch(_){return false;}}
 function snoteAiParts(s){
@@ -10350,7 +10355,7 @@ async function snoteAsk(c){
   }catch(e){
     it.err=e.name==='AbortError'?'no answer in 3 minutes'
       :/fetch|NetworkError|Load failed/i.test(e.message)?'could not reach Ollama at '+P.url
-        +(location.protocol==='file:'?' — or it refused a page opened as a file (Preferences → Local model)':' — is it running?')
+        +(location.protocol==='file:'?' — is the relay running? (python3 tools/mac/install_ollama_relay.py)':' — is it running?')
       :e.message;
     if(!it.a){snoteTxtSet(c,q);snoteAll(c).forEach(o=>{if(!o.value)o.value=q;});}   // the question goes back in the box
   }finally{clearTimeout(tm);it.busy=false;snoteAiPaint(c);}}
@@ -20293,10 +20298,13 @@ const PF_SECTIONS = {
         <p>Must be <code>localhost</code>, <code>127.0.0.1</code> or
         <code>[::1]</code>: the page refuses any other host, so notes cannot
         leave the computer this way.</p>
-        <p>Ollama answers pages opened from <code>http://localhost</code> by
-        default. A page opened as a file (<code>file://</code>) reaches it as
-        origin <code>null</code>, which Ollama refuses unless its
-        <code>OLLAMA_ORIGINS</code> setting allows it.</p>`)}
+        <p>Left empty it is <code>http://localhost:11434</code> (Ollama) for a
+        page served from localhost, and <code>http://127.0.0.1:11435</code>
+        for a page opened as a file: Ollama refuses a file page (origin
+        <code>null</code>), so it goes through a small relay on this Mac
+        (<code>tools/mac/ollama_relay.py</code>) that passes on only the
+        chat and model-list requests, and only from a file or localhost
+        page.</p>`)}
     </div>`; },
 
   // 31.7: how long messages stay, and where they appear
