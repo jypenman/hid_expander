@@ -9900,7 +9900,7 @@ function renderFocusFloat(flash){
   // 30.36: sections, in the order he dragged them into (this browser).
   const parts={note:ffNoteHTML(),focus:focusHTML,clip:ffClipHTML(),tx:ffTxHTML()};
   const row=ffLayout()==='row';
-  const here=ffOrder().filter(k=>!ffPop[k]||ffPop[k].closed);
+  const here=ffPinned(ffOrder()).filter(k=>!ffPop[k]||ffPop[k].closed);   // 31.4
   d.body.innerHTML=`<div style="display:flex;justify-content:flex-end;font-size:.7rem;opacity:.75">
       <a href="#" data-fflay="1" title="sections ${row?'stacked (up/down)':'side by side (left/right)'}" style="color:inherit">${row?'⇅ stack':'⇄ side by side'}</a></div>
     <div style="display:flex;flex-direction:${row?'row':'column'};gap:.5rem;align-items:flex-start;flex-wrap:${row?'nowrap':'wrap'}">
@@ -9922,11 +9922,24 @@ function ffOrder(){
   for(const k of ['note','focus','clip','tx'])if(!o.includes(k))o.push(k);
   return o;}
 function ffLayout(){try{return localStorage.getItem('hc.fflay')||'col';}catch(_){return 'col';}}
+/* 31.4: Pin to Top / Pin to Bottom (this browser, hc.ffpin {section:
+   'top'|'bottom'}). A pinned section goes first or last and, stacked, stays
+   in view while the rest scrolls. */
+function ffPins(){let p={};try{p=JSON.parse(localStorage.getItem('hc.ffpin')||'{}')||{};}catch(_){}
+  for(const k of Object.keys(p))if(!FF_SECS[k]||!['top','bottom'].includes(p[k]))delete p[k];
+  return p;}
+function ffPinsSet(p){try{localStorage.setItem('hc.ffpin',JSON.stringify(p));}catch(_){}}
+function ffPinned(order){const p=ffPins();
+  return [...order.filter(k=>p[k]==='top'),...order.filter(k=>!p[k]),...order.filter(k=>p[k]==='bottom')];}
 function ffSection(k,inner,row,popped){
-  return `<section class="ffsec" data-sec="${k}" style="margin-bottom:.4rem;${row?'flex:1 1 0;min-width:12rem':'width:100%'}">
+  const pin=popped?null:ffPins()[k];
+  const pinA=(w,ch,t)=>`<a href="#" data-ffpin="${k}:${w}" title="${pin===w?'unpin':t}" style="color:inherit;text-decoration:none;${pin===w?'opacity:1;font-weight:700':'opacity:.55'}">${ch}</a>`;
+  const stick=pin&&!row?`position:sticky;${pin==='top'?'top:0':'bottom:0'};z-index:2;background:Canvas;padding:.15rem 0;`:'';
+  return `<section class="ffsec" data-sec="${k}" style="margin-bottom:.4rem;${stick}${row?'flex:1 1 0;min-width:12rem':'width:100%'}">
     <div style="display:flex;gap:.3rem;align-items:center;font-size:.72rem;opacity:.75">
       ${popped?'':`<span class="fsgrip" data-sec="${k}" title="drag to move this section" style="cursor:grab;user-select:none;touch-action:none">⠿</span>`}${FF_SECS[k]}
-      <a href="#" data-ffpop="${k}" title="${popped?'put this section back in the floating window':'open this section in its own window'}" style="margin-left:auto;color:inherit;text-decoration:none">${popped?'⤓ back':'⧉'}</a></div>
+      ${popped?'':`<span style="margin-left:auto;display:flex;gap:.35rem">${pinA('top','⤒','Pin to top')}${pinA('bottom','⤓','Pin to bottom')}</span>`}
+      <a href="#" data-ffpop="${k}" title="${popped?'put this section back in the floating window':'open this section in its own window'}" style="${popped?'margin-left:auto;':''}color:inherit;text-decoration:none">${popped?'⤓ back':'⧉'}</a></div>
     ${inner}</section>`;}
 /* 30.36: a section in its own window. ffPop maps section -> window; the main
    floating window leaves popped sections out, and one renderFocusFloat
@@ -9967,8 +9980,9 @@ function ffTxRun(doc,id){
   box.value=r;try{localStorage.setItem('hc.fftx',r);}catch(_){}}
 function ffNoteHTML(){
   let v='';try{v=localStorage.getItem('hc.ffnote')||'';}catch(_){}
-  return `<textarea id="ffnote" rows="2" spellcheck="true" placeholder="New HID Note — ⌘/Ctrl+Enter saves"
-    style="width:100%;box-sizing:border-box;font:inherit;font-size:.82rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(v)}</textarea>`;}
+  const busy=!!window._ffNoteSent;           // 31.4: sent, not yet saved
+  return `<textarea id="ffnote" rows="2" spellcheck="true"${busy?' readonly':''} placeholder="New HID Note — ⌘/Ctrl+Enter saves"
+    style="${busy?'opacity:.55;':''}width:100%;box-sizing:border-box;font:inherit;font-size:.82rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(v)}</textarea>`;}
 /* 31.0 (2026-12-17): the HID Note box grows with its text, up to 60% of
    its window; a size dragged by hand wins until the window redraws. */
 function ffNoteGrow(t){
@@ -10037,7 +10051,13 @@ function ffBind(doc){
       const v=t.value.trim();
       if(!v){toast('nothing to save',true);return;}
       if(!device){toast('connect first — the note is kept here until then',true);return;}
-      window._qnoteSent=v;window._ffNoteSent=v;qnoteStat('saving');pfCmd('note '+v);}
+      if(window._ffNoteSent)return;            // 31.4: already on its way
+      // 31.4: a flash at once, then grey until Pi1 says it is saved
+      try{t.animate([{boxShadow:'0 0 0 3px rgba(46,139,87,.85)'},{boxShadow:'0 0 0 0 rgba(46,139,87,0)'}],{duration:400});}catch(_){}
+      t.readOnly=true;t.style.opacity='.55';
+      window._qnoteSent=v;window._ffNoteSent=v;qnoteStat('saving');pfCmd('note '+v);
+      setTimeout(()=>{if(window._ffNoteSent===v){window._ffNoteSent=null;renderFocusFloat();
+        toast('no answer from Pi1 — the note is still in the box',true);}},20000);}
     else if(t.dataset&&t.dataset.ffclip!=null&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();t.blur();}
     else if(t.dataset&&t.dataset.ffnoteid!=null){
       if(e.key==='Escape'){e.preventDefault();t.dataset.cancel='1';ffNoteSave(t);}
@@ -10064,6 +10084,9 @@ function ffBind(doc){
       catch(_){const ok=_copyByCommand(doc,box.value);toast(ok?'copied':'the browser would not copy',!ok);}return;}
     const pp=e.target.closest('[data-ffpop]');
     if(pp){e.preventDefault();const k=pp.dataset.ffpop;(ffPop[k]&&doc.defaultView===ffPop[k])?ffPopIn(k):ffPopOut(k);return;}
+    const pn=e.target.closest('[data-ffpin]');
+    if(pn){e.preventDefault();const [k,w]=pn.dataset.ffpin.split(':'),p=ffPins();   // 31.4
+      if(p[k]===w)delete p[k];else p[k]=w;ffPinsSet(p);renderFocusFloat();return;}
     if(e.target.closest('[data-fflay]')){e.preventDefault();
       try{localStorage.setItem('hc.fflay',ffLayout()==='row'?'col':'row');}catch(_){}renderFocusFloat();return;}
     const nn=e.target.closest('[data-ffnote]');
@@ -10085,17 +10108,36 @@ function ffBind(doc){
       // mid-edit loses nothing
       focusWin._ffEdit=i;renderFocusFloat();
       const box=doc.querySelector(`[data-ffclip="${i}"]`);if(box)box.focus();}});
-  // sections: drag ⠿ to reorder
+  // sections: drag ⠿ to reorder. 31.4: a line shows where it will land,
+  // the section being moved dims, side by side goes by x, the window
+  // scrolls near its edges, and Esc (or a cancelled pointer) drops nothing.
   let from=null;
-  doc.addEventListener('pointerdown',e=>{const g=e.target.closest('.fsgrip');if(!g)return;
-    from=g.dataset.sec;e.preventDefault();try{g.setPointerCapture(e.pointerId);}catch(_){}});
-  doc.addEventListener('pointerup',e=>{if(!from)return;
-    const secs=[...doc.querySelectorAll('.ffsec')].map(s=>({k:s.dataset.sec,r:s.getBoundingClientRect()}));
+  const row=()=>ffLayout()==='row';
+  const ffAt=e=>{                  // the drop index among the other sections
     const o=ffOrder().filter(k=>k!==from);
-    let at=o.length;
-    for(let i=0;i<o.length;i++){const s=secs.find(x=>x.k===o[i]);
-      if(s&&e.clientY<s.r.top+s.r.height/2){at=i;break;}}
-    o.splice(at,0,from);from=null;
+    for(let i=0;i<o.length;i++){const el=doc.querySelector(`.ffsec[data-sec="${o[i]}"]`);
+      if(!el)continue;const r=el.getBoundingClientRect();
+      if(row()?e.clientX<r.left+r.width/2:e.clientY<r.top+r.height/2)return{o,at:i,el};}
+    return{o,at:o.length,el:null};};
+  const ffMark=(el,end)=>{doc.querySelectorAll('.ffsec').forEach(s=>{s.style.boxShadow='';});
+    if(el)el.style.boxShadow=row()?'-3px 0 0 #2e8b57':'0 -3px 0 #2e8b57';
+    else if(end){const all=[...doc.querySelectorAll('.ffsec')].filter(s=>s.dataset.sec!==from),l=all[all.length-1];
+      if(l)l.style.boxShadow=row()?'3px 0 0 #2e8b57':'0 3px 0 #2e8b57';}};
+  const ffStop=()=>{from=null;ffMark(null,false);
+    doc.querySelectorAll('.ffsec').forEach(s=>{s.style.opacity='';});};
+  doc.addEventListener('pointerdown',e=>{const g=e.target.closest('.fsgrip');if(!g)return;
+    from=g.dataset.sec;e.preventDefault();try{g.setPointerCapture(e.pointerId);}catch(_){}
+    const me=doc.querySelector(`.ffsec[data-sec="${from}"]`);if(me)me.style.opacity='.45';});
+  doc.addEventListener('pointermove',e=>{if(!from)return;
+    const {el}=ffAt(e);ffMark(el,true);
+    const w=doc.defaultView,edge=24;
+    if(e.clientY<edge)w.scrollBy(0,-12);else if(e.clientY>w.innerHeight-edge)w.scrollBy(0,12);});
+  doc.addEventListener('pointercancel',ffStop);
+  doc.addEventListener('keydown',e=>{if(from&&e.key==='Escape')ffStop();});
+  doc.addEventListener('pointerup',e=>{if(!from)return;
+    const k=from,{o,at}=ffAt(e);ffStop();
+    o.splice(at,0,k);
+    const pin=ffPins();if(pin[k]){delete pin[k];ffPinsSet(pin);}   // moved by hand: no longer pinned
     try{localStorage.setItem('hc.ffsec',JSON.stringify(o));}catch(_){}
     renderFocusFloat();});}
 function focusNextHTML(counts){
@@ -14599,8 +14641,14 @@ function qnoteDone(text){
       if(fb&&fb.value.trim()===window._ffNoteSent)fb.value='';
       try{localStorage.removeItem('hc.ffnote');}catch(_){}
       window._ffNoteSent=null;}
+    if(fb){fb.readOnly=false;fb.style.opacity='';}
     toast('✎ saved to HID Notes');}
-  else toast('✗ '+text.replace(/^NOTE /,'')+' — the note is still in the box',true);}
+  else{
+    // 31.4: a failed save gives the floating window's box back
+    const fb=focusWin&&!focusWin.closed&&focusWin.document.getElementById('ffnote');
+    if(window._ffNoteSent===window._qnoteSent){window._ffNoteSent=null;
+      if(fb){fb.readOnly=false;fb.style.opacity='';}}
+    toast('✗ '+text.replace(/^NOTE /,'')+' — the note is still in the box',true);}}
 
 /* 30.26: shared timings -- a named wait ($panel) used by two or more
    macros, in the shared table and every OS's. Changing one value here
