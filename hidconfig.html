@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.3.2</title>
+<title>HID Config 31.3.3</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1455,6 +1455,24 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
     <button id="usbnetreboot" style="display:none">Restart Pi1 now</button>
     <button id="usbnetrefresh">↻ Check</button>
   </div>
+  <!-- 31.3.3: Pi1's Wi-Fi off for a while (s0 `wifi`; a systemd timer brings it back) -->
+  <div class="panel" id="wifipanel" data-uikey="wifi">
+    <h2 style="font-size:1rem;margin:0">📶 Pi1's Wi-Fi</h2>
+    <p class="muted" style="font-size:.78rem">Pi1's Wi-Fi and Bluetooth share one radio,
+      so turning Wi-Fi off can steady the Bluetooth keyboards. Nothing you type needs
+      Wi-Fi. While it is off, Pi1 is reachable only through this page over the USB cable
+      (or its USB network adapter, if that is on): Copy to Pi1, ssh and its clock sync
+      stop. It comes back by itself when the time runs out, or when Pi1 restarts.</p>
+    <div id="wifistate" class="muted" style="font-size:.8rem;margin:.4rem 0">Connect to see Pi1's Wi-Fi.</div>
+    <div id="wifioffrow" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;font-size:.85rem">
+      Turn off for <input id="wifimins" type="number" min="1" max="1440" step="1" value="1" style="width:4.5rem">
+      <select id="wifiunit"><option value="1">minutes</option><option value="60" selected>hours</option></select>
+      <button id="wifioff">Turn Wi-Fi off</button>
+      <span class="muted" style="font-size:.75rem">up to 24 hours</span>
+    </div>
+    <button id="wifion" style="display:none">Turn Wi-Fi back on now</button>
+    <button id="wifirefresh">↻ Check</button>
+  </div>
 </div>
 
 <div id="page-macros" style="display:none"><div style="display:flex;gap:.6rem;align-items:flex-start;flex-wrap:wrap">
@@ -2025,6 +2043,11 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.3.3',items:[
+   {t:'Performance tab: turn Pi1\'s Wi-Fi off for a time you choose, up to 24 hours — it comes back by itself',k:'wifi'},
+   {t:'Turn Pi1\'s Wi-Fi back on from the page at any time, even before the time runs out',k:'wifion'},
+   {t:'See Pi1\'s Wi-Fi now: the network it is on and its signal, or how long until it comes back',k:'wifistate'},
+   {t:'Floating window: 📶 beside 📋 turns Pi1\'s Wi-Fi off (for the time set on the Performance tab) or back on, and shows the time left',k:'focuschip'}]},
  {v:'31.3.2',items:[
    {t:'Performance tab: Pi1\'s USB network adapter — Automatic, Always off or Always on, with what Pi1 has now and a Restart Pi1 button',k:'usbnet'},
    {t:'Pi1 no longer re-attaches a USB link that never came up after it started (31.3.1)',k:'svcwarn'},
@@ -3448,6 +3471,7 @@ function pfResult(text){
   if(/^(MWTEST|TYPETEST|MACROTEST|CAPTURE|SETOS|RAWPASS) sent$/.test(text))return;   // 30.35: + CAPTURE; 31.0: + SETOS, RAWPASS
   if(text.startsWith('BACKUPS')){renderBackups(text.split('\n').slice(1));return;}
   if(text.startsWith('USBNET')){usbnetResult(text);return;}                // 31.3.2
+  if(text.startsWith('WIFI')){wifiResult(text);return;}                    // 31.3.3
   if(text.startsWith('NOTE ')){qnoteDone(text);return;}                   // 29.2.2
   if(text.startsWith('SETLOCK ')){setLockResult(text);return;}            // 31.0
   if(rmResult(text))return;                                               // 29.29
@@ -9800,7 +9824,8 @@ async function focusFloat(){
   focusWin.addEventListener('pagehide',()=>{focusWin=null;ffPopCloseAll();renderFocusChip();});
   ffWinBind(focusWin);
   focusNeedsCorpus();
-  renderFocusFloat();renderFocusChip();focusMacPeek();}
+  renderFocusFloat();renderFocusChip();focusMacPeek();
+  if(device&&!wifi)wifiAsk('');}                                          // 31.3.3
 // 30.36: the listeners a floating window needs -- the main one, and any
 // section popped out into its own window.
 function ffWinBind(win){
@@ -9810,6 +9835,7 @@ function ffWinBind(win){
     else if(b.dataset.ff==='pick'){window.focus();focusPick(i);}
     else if(b.dataset.ff==='add'){window.focus();focusPick('add');}
     else if(b.dataset.ff==='frommac')focusCopyFromMac();
+    else if(b.dataset.ff==='wifi')ffWifiClick(win);                          // 31.3.3
     else if(b.dataset.ff==='take')focusSet(b.dataset.id,'add');});
   // 30.34: a folded "Learning next" app stays folded (this browser only)
   win.document.addEventListener('toggle',e=>{const s=e.target.closest&&e.target.closest('[data-ffapp]');if(!s)return;
@@ -9868,6 +9894,7 @@ function renderFocusFloat(flash){
     +'<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap"><button data-ff="add" title="add a shortcut to focus on">＋ add</button>'
     +`<button data-ff="frommac" title="Copy the text sent  (Copy to Pi1) to this computer's clipboard${_ffMacPrev?' — starts: '+esc(_ffMacPrev):''}">📋${
       _ffMacPrev===null?'':` <span style="font-size:.72rem;opacity:.85">${_ffMacPrev?esc(_ffMacPrev):'(nothing sent)'}</span>`}</button>`
+    +ffWifiHTML()
     +`<span style="font-size:.72rem;opacity:.8">${esc(_ffMacMsg)}</span></div>`
     +focusNextHTML(counts);
   // 30.36: sections, in the order he dragged them into (this browser).
@@ -20524,11 +20551,89 @@ function usbnetInit(){
       usbnetAsk('reboot'); };
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',usbnetInit); else usbnetInit();
+// 31.3.3: Pi1's Wi-Fi off for a set time. Pi1 owns the clock (a monotonic
+// timer there); the page only counts down from the seconds it was told.
+let wifi = null, wifiAt = 0, wifiTick = null;
+function wifiDur(s){
+  const m = Math.ceil(s / 60), hh = Math.floor(m / 60);
+  return hh ? hh + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
+}
+function wifiRender(){
+  const st = $('wifistate'); if(!st) return;
+  const off = !!wifi && wifi.state === 'off';
+  $('wifion').style.display = off ? '' : 'none';
+  $('wifioffrow').style.display = wifi && !off ? 'flex' : 'none';
+  if(wifiTick && !off){ clearInterval(wifiTick); wifiTick = null; }
+  if(!wifi){ st.textContent = device ? 'Asking Pi1…' : 'Connect to see Pi1\'s Wi-Fi.'; return; }
+  if(off){
+    const left = Math.max(0, wifi.left_s - (Date.now() - wifiAt) / 1000);
+    const at = new Date(wifiAt + wifi.left_s * 1000);
+    st.innerHTML = '<span style="color:var(--warn)">Wi-Fi is <b>off</b></span> — back on in '
+      + (left > 0 ? wifiDur(left) + ' (about ' + at.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + ')' : 'a moment');
+    if(!wifiTick) wifiTick = setInterval(() => {
+      const due = wifi && wifi.state === 'off' && wifi.left_s - (Date.now() - wifiAt) / 1000 <= 0;
+      if(due && device) wifiAsk(''); else { wifiRender(); renderFocusFloat(); } }, 30000);
+    return;
+  }
+  st.innerHTML = 'Wi-Fi is <b>on</b>' + (wifi.ssid ? ' — connected to ' + esc(wifi.ssid)
+    + (wifi.signal != null ? ' (signal ' + wifi.signal + '%)' : '') : ', not connected to a network') + '.';
+}
+function wifiResult(text){
+  if(text.startsWith('WIFI ERROR')){ toast(text.slice(11), true); return; }
+  try{ wifi = JSON.parse(text.slice(text.indexOf('\n') + 1)); wifiAt = Date.now(); }
+  catch(e){ toast('Wi-Fi status unreadable: ' + e.message, true); return; }
+  wifiRender(); renderFocusFloat();
+}
+function wifiAsk(arg){
+  if(!device){ toast('connect first', true); return; }
+  pfCmd('wifi' + (arg ? ' ' + arg : ''));
+}
+function wifiInit(){
+  if(!$('wifioff')) return;
+  $('wifirefresh').onclick = () => wifiAsk('');
+  $('wifion').onclick = () => wifiAsk('on');
+  $('wifioff').onclick = () => wifiOffAsk(window);
+}
+// the duration set on the Performance tab (the floating window uses it too)
+function wifiMinutes(){
+  const n = Number(($('wifimins')||{}).value), u = Number(($('wifiunit')||{}).value);
+  const m = Math.round(n * u);
+  return n > 0 && Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null;
+}
+function wifiOffAsk(win){
+  const mins = wifiMinutes();
+  if(!mins){ toast('pick from 1 minute to 24 hours (Performance tab → Pi1\'s Wi-Fi)', true); return; }
+  if(win.confirm('Turn Pi1\'s Wi-Fi off for ' + wifiDur(mins * 60) + '?\n\nUntil then Pi1 is reachable only'
+      + ' through this page over the USB cable; Copy to Pi1 and ssh will not work.'
+      + ' You can turn it back on here at any time.'))
+    wifiAsk('off ' + mins);
+}
+// 31.3.3: the floating window's Wi-Fi button, beside 📋
+function ffWifiHTML(){
+  if(!device) return '';
+  if(!wifi) return '<button data-ff="wifi" title="Pi1\'s Wi-Fi: ask Pi1">📶 …</button>';
+  if(wifi.state === 'off'){
+    const left = Math.max(0, wifi.left_s - (Date.now() - wifiAt) / 1000);
+    return '<button data-ff="wifi" title="Pi1\'s Wi-Fi is off — click to turn it back on now">📶 off'
+      + (left > 0 ? ' <span style="font-size:.72rem;opacity:.85">' + wifiDur(left) + '</span>' : '') + '</button>';
+  }
+  const m = wifiMinutes();
+  return '<button data-ff="wifi" title="Pi1\'s Wi-Fi is on' + (wifi.ssid ? ' (' + esc(wifi.ssid) + ')' : '')
+    + ' — click to turn it off' + (m ? ' for ' + wifiDur(m * 60) : '') + ' (duration set on the Performance tab)">📶 on</button>';
+}
+function ffWifiClick(win){
+  if(!device){ toast('connect first', true); return; }
+  if(!wifi){ wifiAsk(''); return; }
+  if(wifi.state === 'off') wifiAsk('on'); else wifiOffAsk(win);
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',wifiInit); else wifiInit();
 
 function renderPerf(){
   renderApm(); renderStages();
   if(device && !usbnet) usbnetAsk('');
   usbnetRender();
+  if(device && !wifi) wifiAsk('');
+  wifiRender();
   if(perfPrio === null) perfLoadPrio();
   perfRenderPrio();
   if(perfBuilt){ renderPerfLive(); renderFeatSwitches(); return; }
