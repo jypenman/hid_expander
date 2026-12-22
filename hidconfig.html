@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.3.3</title>
+<title>HID Config 31.4</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -756,6 +756,8 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
         style="width:17rem;min-height:1.6rem;max-height:50vh;resize:both;font:inherit;font-size:.82rem;
                padding:.2rem .4rem;vertical-align:middle;background:var(--bg);color:var(--fg);
                border:1px solid var(--line);border-radius:6px"></textarea></span>
+    <!-- 31.4: Special Notes boxes ticked "on the page" -->
+    <span id="snotepage" data-uikey="snote" style="display:inline-flex;gap:.3rem;vertical-align:middle"></span>
     <!-- 29.24.1: the current learning focus, on every tab -->
     <span id="focuschip" style="display:none;font-size:.8rem;border:1.5px solid var(--hi);border-radius:999px;padding:.05rem .45rem;white-space:nowrap"></span>
   </div>
@@ -2043,6 +2045,14 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.4',items:[
+   {t:'Special Notes boxes: one for each note tag other than HID Notes (Questions, RStudio…), on the page and/or in the floating window — ⌘/Ctrl+Enter saves it there, as ;;q;; would',k:'snote'},
+   {t:'Floating window: ⤒ Pin to top / ⤓ Pin to bottom on each section — a pinned section stays in view while the rest scrolls',k:'focuschip'},
+   {t:'Floating window: dragging a section shows where it will land, works side by side, scrolls the window, and Esc cancels',k:'focuschip'},
+   {t:'Floating window: icons down the left jump to each section',k:'focuschip'},
+   {t:'Floating window: “⤡ fit” shrinks it to what it holds; it reopens at its last size (a plain pop-up opens at the top right)',k:'focuschip'},
+   {t:'HID Note box: a flash the moment you send, then grey until Pi1 has saved it — and a second ⌘/Ctrl+Enter meanwhile is ignored',k:'qnote'},
+   {t:'Ctrl+V with the paste-history pack: pastes before the next key or click, and no longer opens Excel\'s Ctrl menu (engine 31.3.4, 31.3.5)',k:'qnote'}]},
  {v:'31.3.3',items:[
    {t:'Performance tab: turn Pi1\'s Wi-Fi off for a time you choose, up to 24 hours — it comes back by itself',k:'wifi'},
    {t:'Turn Pi1\'s Wi-Fi back on from the page at any time, even before the time runs out',k:'wifion'},
@@ -3472,6 +3482,7 @@ function pfResult(text){
   if(text.startsWith('BACKUPS')){renderBackups(text.split('\n').slice(1));return;}
   if(text.startsWith('USBNET')){usbnetResult(text);return;}                // 31.3.2
   if(text.startsWith('WIFI')){wifiResult(text);return;}                    // 31.3.3
+  if(text.startsWith('SNOTE ')){snoteDone(text);return;}                 // 31.4
   if(text.startsWith('NOTE ')){qnoteDone(text);return;}                   // 29.2.2
   if(text.startsWith('SETLOCK ')){setLockResult(text);return;}            // 31.0
   if(rmResult(text))return;                                               // 29.29
@@ -9615,6 +9626,7 @@ function focusMove(from,to){
   profileTouched();renderPracticeKbd();renderFocusChip();renderFocusFloat();}
 // The top bar: always visible, since the bar is sticky.
 function renderFocusChip(){
+  try{renderSnotePage();}catch(_){}                 // 31.4
   const el=$('focuschip');if(!el)return;
   const id=cfg&&pkFocus();
   // 29.27: not here while it is in its own window. Josh, 2026-10-13
@@ -9814,14 +9826,19 @@ async function focusFloat(){
   // may then be blocked too -- the toast below says to allow pop-ups.
   let why='';
   if(window.documentPictureInPicture){
-    try{focusWin=await documentPictureInPicture.requestWindow({width:360,height:150});}
+    // 31.4: at the size it had when last closed (the browser places a
+    // picture-in-picture window itself -- it reopens where it was dragged)
+    const sz=ffSize();
+    try{focusWin=await documentPictureInPicture.requestWindow({width:sz.w,height:sz.h});}
     catch(e){focusWin=null;why=e.message;}}
   if(!focusWin){
-    try{focusWin=window.open('','hidfocus','popup,width=380,height=190');}catch(e){focusWin=null;}
+    // 31.4: a plain popup opens at the top right of the screen
+    const sz=ffSize(),sc=window.screen||{},L=(sc.availLeft||0)+(sc.availWidth||1200)-sz.w-8,T=(sc.availTop||0)+8;
+    try{focusWin=window.open('','hidfocus',`popup,width=${sz.w},height=${sz.h},left=${L},top=${T}`);}catch(e){focusWin=null;}
     if(focusWin&&why)toast('floating window opened as a normal window (stays on top only in Edge/Chrome 116+: '+why+')');}
   if(!focusWin){toast('the browser would not open a window — allow pop-ups for this page',true);return;}
   focusWin.document.title='Focus';
-  focusWin.addEventListener('pagehide',()=>{focusWin=null;ffPopCloseAll();renderFocusChip();});
+  focusWin.addEventListener('pagehide',()=>{ffSizeKeep(focusWin);focusWin=null;ffPopCloseAll();renderFocusChip();});
   ffWinBind(focusWin);
   focusNeedsCorpus();
   renderFocusFloat();renderFocusChip();focusMacPeek();
@@ -9898,13 +9915,17 @@ function renderFocusFloat(flash){
     +`<span style="font-size:.72rem;opacity:.8">${esc(_ffMacMsg)}</span></div>`
     +focusNextHTML(counts);
   // 30.36: sections, in the order he dragged them into (this browser).
-  const parts={note:ffNoteHTML(),focus:focusHTML,clip:ffClipHTML(),tx:ffTxHTML()};
+  const parts={note:ffNoteHTML(),sn:snoteHTML('ff'),focus:focusHTML,clip:ffClipHTML(),tx:ffTxHTML()};
   const row=ffLayout()==='row';
   const here=ffPinned(ffOrder()).filter(k=>!ffPop[k]||ffPop[k].closed);   // 31.4
   d.body.innerHTML=`<div style="display:flex;justify-content:flex-end;font-size:.7rem;opacity:.75">
+      <a href="#" data-fffit="1" title="shrink or grow the window to fit what it holds" style="color:inherit;margin-right:.6rem">⤡ fit</a>
       <a href="#" data-fflay="1" title="sections ${row?'stacked (up/down)':'side by side (left/right)'}" style="color:inherit">${row?'⇅ stack':'⇄ side by side'}</a></div>
-    <div style="display:flex;flex-direction:${row?'row':'column'};gap:.5rem;align-items:flex-start;flex-wrap:${row?'nowrap':'wrap'}">
-    ${here.map(k=>ffSection(k,parts[k],row)).join('')}</div>`;
+    <div style="display:flex;gap:.4rem;align-items:flex-start">
+    <nav style="position:sticky;top:0;display:flex;flex-direction:column;gap:.25rem;padding-top:.1rem">${   /* 31.4: icons down the left */
+      here.map(k=>`<a href="#" data-ffgo="${k}" title="${esc(FF_SECS[k])}" style="text-decoration:none;font-size:.95rem;line-height:1.2">${ffIcon(k)}</a>`).join('')}</nav>
+    <div style="flex:1;min-width:0;display:flex;flex-direction:${row?'row':'column'};gap:.5rem;align-items:flex-start;flex-wrap:${row?'nowrap':'wrap'}">
+    ${here.map(k=>ffSection(k,parts[k],row)).join('')}</div></div>`;
   for(const[k,w]of Object.entries(ffPop)){
     if(w.closed){delete ffPop[k];continue;}
     w.document.body.style.cssText=d.body.style.cssText.replace(/background:[^;]+/,'background:Canvas');
@@ -9915,12 +9936,30 @@ function renderFocusFloat(flash){
 /* 30.36: the floating window in sections -- the HID Note box, the
    shortcuts being learned, and Copy & Paste slots kept in this browser only.
    ⠿ on a section's title drags it up or down (hc.ffsec). */
-const FF_SECS={note:'✎ HID Note',focus:'⌨ Learning',clip:'📋 Copy & Paste (this browser only)',tx:'✂ Text Transform'};
+const FF_SECS={note:'✎ HID Note',sn:'🗒 Special Notes',focus:'⌨ Learning',clip:'📋 Copy & Paste (this browser only)',tx:'✂ Text Transform'};
 function ffOrder(){
   let o=[];try{o=JSON.parse(localStorage.getItem('hc.ffsec')||'[]');}catch(_){}
   o=o.filter(k=>FF_SECS[k]);
-  for(const k of ['note','focus','clip','tx'])if(!o.includes(k))o.push(k);
+  for(const k of ['note','sn','focus','clip','tx'])if(!o.includes(k)){
+    if(k==='sn'){const i=o.indexOf('note');o.splice(i<0?0:i+1,0,k);}else o.push(k);}   // 31.4: Special Notes after the HID Note
+  if(!snoteClips().length)o=o.filter(k=>k!=='sn');
   return o;}
+/* 31.4: the floating window reopens at its last size (hc.ffsize), and
+   "⤡ fit" shrinks or grows it to what it holds. */
+function ffIcon(k){return [...FF_SECS[k]][0];}    // the emoji its title starts with
+function ffSize(){let z={};try{z=JSON.parse(localStorage.getItem('hc.ffsize')||'{}')||{};}catch(_){}
+  const ok=n=>Number.isFinite(n)&&n>=120&&n<=3000;
+  return{w:ok(z.w)?Math.round(z.w):380,h:ok(z.h)?Math.round(z.h):190};}
+function ffSizeKeep(w){try{if(w&&w.innerWidth>=120)localStorage.setItem('hc.ffsize',
+  JSON.stringify({w:w.innerWidth,h:w.innerHeight}));}catch(_){}}
+function ffFit(w){
+  const d=w.document,b=d.body;if(!b)return;
+  const need=Math.ceil(Math.max(b.scrollHeight,d.documentElement.scrollHeight));
+  const sc=w.screen||{},maxH=Math.round((sc.availHeight||900)*.9);
+  const h=Math.max(120,Math.min(maxH,need+8)),dh=w.outerHeight-w.innerHeight;
+  try{w.resizeTo(w.outerWidth,h+(dh>0?dh:0));}catch(_){}
+  setTimeout(()=>{if(Math.abs(w.innerHeight-h)>4)toast('this browser would not resize the floating window — drag its edge',true);
+    else ffSizeKeep(w);},250);}
 function ffLayout(){try{return localStorage.getItem('hc.fflay')||'col';}catch(_){return 'col';}}
 /* 31.4: Pin to Top / Pin to Bottom (this browser, hc.ffpin {section:
    'top'|'bottom'}). A pinned section goes first or last and, stacked, stays
@@ -9983,6 +10022,70 @@ function ffNoteHTML(){
   const busy=!!window._ffNoteSent;           // 31.4: sent, not yet saved
   return `<textarea id="ffnote" rows="2" spellcheck="true"${busy?' readonly':''} placeholder="New HID Note — ⌘/Ctrl+Enter saves"
     style="${busy?'opacity:.55;':''}width:100%;box-sizing:border-box;font:inherit;font-size:.82rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(v)}</textarea>`;}
+/* 31.4: Special Notes boxes -- one per note rule other than HID Notes
+   (Questions, RStudio ...), saved with the engine's `snote` command into that
+   rule's clip, as ;;q;; would. Each has ticks for "on the page" and "in the
+   floating window" (this browser, hc.snote); what is typed is kept here
+   until it is saved (hc.snotetxt). */
+function snoteClips(){
+  return ((cfg&&cfg.note_rules)||[]).filter(r=>r&&r.clip&&r.on!==false&&r.clip!=='HID Notes')
+    .map(r=>r.clip).filter((c,i,a)=>a.indexOf(c)===i);}
+function snotePrefs(){let p={};try{p=JSON.parse(localStorage.getItem('hc.snote')||'{}')||{};}catch(_){}return p;}
+function snoteWhere(c){const p=snotePrefs()[c]||{};return{page:!!p.page,ff:p.ff!==false};}
+function snoteTxt(){let t={};try{t=JSON.parse(localStorage.getItem('hc.snotetxt')||'{}')||{};}catch(_){}return t;}
+function snoteTxtSet(c,v){const t=snoteTxt();if(v)t[c]=v;else delete t[c];
+  try{localStorage.setItem('hc.snotetxt',JSON.stringify(t));}catch(_){}}
+function snoteHTML(where){
+  const txt=snoteTxt(),busy=window._snoteSent||{};
+  return snoteClips().map(c=>{const w=snoteWhere(c),show=where==='ff'?w.ff:w.page;
+    const tick=(k,lab,t)=>`<label title="${t}" style="font-size:.66rem;opacity:.8;white-space:nowrap"><input type="checkbox" data-snotetick="${esc(c)}:${k}"${w[k]?' checked':''} style="margin:0 .1rem 0 0;vertical-align:middle">${lab}</label>`;
+    const head=`<div style="display:flex;gap:.35rem;align-items:center;font-size:.72rem"><b>${esc(c)}</b>
+      <span style="margin-left:auto;display:flex;gap:.4rem">${tick('page','page','show this box at the top of the page')}${tick('ff','floating','show this box in the floating window')}</span></div>`;
+    if(!show)return where==='ff'?`<div style="opacity:.6">${head}</div>`:'';
+    const b=busy[c]!=null;
+    return `<div style="margin-bottom:.3rem;${where==='page'?'display:inline-block;width:13rem;vertical-align:top':''}">${head}
+      <textarea data-snote="${esc(c)}" rows="${where==='page'?1:2}" spellcheck="true"${b?' readonly':''} placeholder="${esc(c)} — ⌘/Ctrl+Enter saves"
+        style="${b?'opacity:.55;':''}width:100%;box-sizing:border-box;font:inherit;font-size:.8rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(txt[c]||'')}</textarea></div>`;}).join('');}
+function renderSnotePage(){const h=$('snotepage');if(!h)return;snoteBind(document);
+  if(h.contains(document.activeElement))return;      // not while typing in it
+  const v=snoteHTML('page');if(h._last!==v){h._last=v;h.innerHTML=v;}}
+function snoteAll(c){            // every box for clip c, page and floating windows
+  const docs=[document];if(focusWin&&!focusWin.closed)docs.push(focusWin.document);
+  for(const w of Object.values(ffPop))if(w&&!w.closed)docs.push(w.document);
+  return docs.flatMap(d=>[...d.querySelectorAll('[data-snote]')].filter(t=>t.dataset.snote===c));}
+function snoteBind(doc){
+  if(doc._snbind)return;doc._snbind=1;
+  doc.addEventListener('input',e=>{const t=e.target;
+    if(t.dataset&&t.dataset.snote!=null){snoteTxtSet(t.dataset.snote,t.value);
+      snoteAll(t.dataset.snote).forEach(o=>{if(o!==t)o.value=t.value;});}});
+  doc.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.snotetick;if(!k)return;
+    const i=k.lastIndexOf(':'),c=k.slice(0,i),w=k.slice(i+1),p=snotePrefs();
+    p[c]=Object.assign(snoteWhere(c),p[c]||{},{[w]:e.target.checked});
+    try{localStorage.setItem('hc.snote',JSON.stringify(p));}catch(_){}
+    renderSnotePage();renderFocusFloat();});
+  doc.addEventListener('keydown',e=>{const t=e.target;
+    if(!(t.dataset&&t.dataset.snote!=null&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)))return;
+    e.preventDefault();const c=t.dataset.snote,v=t.value.trim();
+    if(!v){toast('nothing to save',true);return;}
+    if(!device){toast('connect first — the note is kept here until then',true);return;}
+    const busy=window._snoteSent=window._snoteSent||{};
+    if(busy[c]!=null)return;                 // already on its way
+    try{t.animate([{boxShadow:'0 0 0 3px rgba(46,139,87,.85)'},{boxShadow:'0 0 0 0 rgba(46,139,87,0)'}],{duration:400});}catch(_){}
+    busy[c]=v;window._snoteLast=c;
+    snoteAll(c).forEach(o=>{o.readOnly=true;o.style.opacity='.55';});
+    pfCmd('snote '+c+'\n'+v);
+    setTimeout(()=>{if(busy[c]===v){delete busy[c];snoteAll(c).forEach(o=>{o.readOnly=false;o.style.opacity='';});
+      toast('no answer from Pi1 — the note is still in the box',true);}},20000);});}
+function snoteDone(text){
+  const m=/^SNOTE saved (.*)$/.exec(text),busy=window._snoteSent||{};
+  const c=m?m[1]:window._snoteLast;
+  if(c==null)return;
+  const v=busy[c];delete busy[c];
+  if(m){if(v!=null&&(snoteTxt()[c]||'').trim()===v)snoteTxtSet(c,'');
+    snoteAll(c).forEach(o=>{if(v!=null&&o.value.trim()===v)o.value='';o.readOnly=false;o.style.opacity='';});
+    toast('🗒 saved to '+c);}
+  else{snoteAll(c).forEach(o=>{o.readOnly=false;o.style.opacity='';});
+    toast('✗ '+text.replace(/^SNOTE failed: /,'')+' — the note is still in the box',true);}}
 /* 31.0 (2026-12-17): the HID Note box grows with its text, up to 60% of
    its window; a size dragged by hand wins until the window redraws. */
 function ffNoteGrow(t){
@@ -10025,6 +10128,7 @@ function ffNoteSave(t){
   renderFocusFloat();}
 function ffBind(doc){
   if(doc._ffbind)return;doc._ffbind=1;
+  snoteBind(doc);                          // 31.4
   doc.addEventListener('input',e=>{
     if(e.target.id==='ffnote'){try{localStorage.setItem('hc.ffnote',e.target.value);}catch(_){}
       ffNoteGrow(e.target);}
@@ -10087,6 +10191,11 @@ function ffBind(doc){
     const pn=e.target.closest('[data-ffpin]');
     if(pn){e.preventDefault();const [k,w]=pn.dataset.ffpin.split(':'),p=ffPins();   // 31.4
       if(p[k]===w)delete p[k];else p[k]=w;ffPinsSet(p);renderFocusFloat();return;}
+    const go=e.target.closest('[data-ffgo]');
+    if(go){e.preventDefault();const sec=doc.querySelector(`.ffsec[data-sec="${go.dataset.ffgo}"]`);   // 31.4
+      if(sec){sec.scrollIntoView({block:'start',inline:'start',behavior:'smooth'});
+        try{sec.animate([{outline:'2px solid #2e8b57'},{outline:'2px solid transparent'}],{duration:700});}catch(_){}}return;}
+    if(e.target.closest('[data-fffit]')){e.preventDefault();ffFit(doc.defaultView);return;}   // 31.4
     if(e.target.closest('[data-fflay]')){e.preventDefault();
       try{localStorage.setItem('hc.fflay',ffLayout()==='row'?'col':'row');}catch(_){}renderFocusFloat();return;}
     const nn=e.target.closest('[data-ffnote]');
