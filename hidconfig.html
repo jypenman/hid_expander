@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.8</title>
+<title>HID Config 31.9</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2045,6 +2045,9 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.9',items:[
+   {t:'Special Notes boxes: 🤖 ask sends the text to a local model (Ollama, on this computer) — answers as short items with 📋 copy',k:'snotepage'},
+   {t:'Preferences → Local model: which model, and the Ollama address (this computer only)',k:'prefs'}]},
  {v:'31.8',items:[
    {t:'Floating window: Text Transform starts with a search — matching transforms as buttons, Enter runs the first',k:'focuschip'},
    {t:'Popped-out windows remember where they go: 📌 here (this monitor) or 📌 any (relative to any monitor)',k:'focuschip'},
@@ -10201,7 +10204,9 @@ function snoteHTML(where){
     const b=busy[c]!=null;
     return `<div style="margin-bottom:.3rem;${where==='page'?'display:inline-block;width:13rem;vertical-align:top':''}">${head}
       <textarea data-snote="${esc(c)}" rows="${where==='page'?1:2}" spellcheck="true"${b?' readonly':''} placeholder="${esc(c)} — ⌘/Ctrl+Enter saves"
-        style="${b?'opacity:.55;':''}width:100%;box-sizing:border-box;font:inherit;font-size:.8rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(txt[c]||'')}</textarea></div>`;}).join('');}
+        style="${b?'opacity:.55;':''}width:100%;box-sizing:border-box;font:inherit;font-size:.8rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(txt[c]||'')}</textarea>
+      <div style="display:flex;justify-content:flex-end"><button data-snoteask="${esc(c)}" title="Ask ${esc(aiPrefs().model)} on this computer (⌘/Ctrl+Shift+Enter). Nothing goes to Pi1; the question is not saved as a note." style="font-size:.68rem;padding:0 .35rem;background:none;color:inherit;border:1px solid rgba(128,128,128,.45);border-radius:5px;cursor:pointer">🤖 ask</button></div>
+      <div data-snoteai="${esc(c)}" style="max-height:18rem;overflow:auto;font-size:.78rem">${snoteAiHTML(c)}</div></div>`;}).join('');}
 function renderSnotePage(){const h=$('snotepage');if(!h)return;snoteBind(document);
   if(h.contains(document.activeElement))return;      // not while typing in it
   const v=snoteHTML('page');if(h._last!==v){h._last=v;h.innerHTML=v;}}
@@ -10214,6 +10219,14 @@ function snoteBind(doc){
   doc.addEventListener('input',e=>{const t=e.target;
     if(t.dataset&&t.dataset.snote!=null){snoteTxtSet(t.dataset.snote,t.value);
       snoteAll(t.dataset.snote).forEach(o=>{if(o!==t)o.value=t.value;});}});
+  doc.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-snoteask],[data-snotecopy],[data-snoteaiclear]');
+    if(!b)return;const D=b.dataset;
+    if(D.snoteask!=null)snoteAsk(D.snoteask);
+    else if(D.snoteaiclear!=null){delete(window._snoteAI||{})[D.snoteaiclear];snoteAiPaint(D.snoteaiclear);}
+    else{const[c,i,j]=D.snotecopy.split('|'),S=(window._snoteAI||{})[c],it=S&&S.items[+i],pt=it&&snoteAiParts(it.a||'')[+j];
+      if(!pt)return;const nav=(doc.defaultView||window).navigator;
+      (nav.clipboard?nav.clipboard.writeText(pt.text):Promise.reject(new Error('no clipboard')))
+        .then(()=>{b.textContent='✓';setTimeout(()=>{b.textContent='📋';},900);},err=>toast('could not copy: '+err.message,true));}});
   doc.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.snotetick;if(!k)return;
     const i=k.lastIndexOf(':'),c=k.slice(0,i),w=k.slice(i+1),p=snotePrefs();
     p[c]=Object.assign(snoteWhere(c),p[c]||{},{[w]:e.target.checked});
@@ -10221,6 +10234,7 @@ function snoteBind(doc){
     renderSnotePage();renderFocusFloat();});
   doc.addEventListener('keydown',e=>{const t=e.target;
     if(!(t.dataset&&t.dataset.snote!=null&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)))return;
+    if(e.shiftKey){e.preventDefault();snoteAsk(t.dataset.snote);return;}   // 31.9
     e.preventDefault();const c=t.dataset.snote,v=t.value.trim();
     if(!v){toast('nothing to save',true);return;}
     if(!device){toast('connect first — the note is kept here until then',true);return;}
@@ -10242,6 +10256,67 @@ function snoteDone(text){
     toast('🗒 saved to '+c);toastClear('snote:'+c,true);}
   else{snoteAll(c).forEach(o=>{o.readOnly=false;o.style.opacity='';});
     toast('✗ '+text.replace(/^SNOTE failed: /,'')+' — the note is still in the box',true,'snote:'+c);}}
+/* 31.9 (2026-12-22): a Special Notes box can ask a local model. The page
+   talks to Ollama on this computer only (loopback hosts; anything else is
+   refused), streams the answer under the box as short items -- prose
+   paragraphs and code blocks -- each with a copy button. Nothing goes to
+   Pi1 and the question is not saved as a note. The last three exchanges
+   per box go with the next question; "clear" forgets them. */
+const SNOTE_AI_SYS='You answer questions typed into a small notes box. Be brief: a few short paragraphs at most, no preamble. Put any code, command or text meant to be copied in its own fenced code block.';
+function aiPrefs(){let p={};try{p=(PREFS&&PREFS.ai)||{};}catch(_){}
+  return{url:String(p.url||'http://localhost:11434').replace(/\/+$/,''),model:String(p.model||'gemma4:26b')};}
+function aiUrlOk(u){try{const x=new URL(u);
+  return /^https?:$/.test(x.protocol)&&['localhost','127.0.0.1','[::1]'].includes(x.hostname);}catch(_){return false;}}
+function snoteAiParts(s){
+  const out=[],re=/```([\w+.#-]*)[^\n]*\n([\s\S]*?)(?:```|$)/g;let last=0,m;
+  const prose=t=>t.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).forEach(x=>out.push({code:false,text:x}));
+  while((m=re.exec(s))){prose(s.slice(last,m.index));
+    out.push({code:true,lang:m[1],text:m[2].replace(/\n+$/,'')});last=re.lastIndex;if(m[0].length===0)break;}
+  prose(s.slice(last));return out;}
+function snoteAiHTML(c){const S=(window._snoteAI||{})[c];if(!S||!S.items.length)return '';
+  const cp=(i,j,code)=>`<button data-snotecopy="${esc(c)}|${i}|${j}" title="copy this${code?' code':''}" style="flex:none;padding:0 .25rem;background:none;color:inherit;border:none;cursor:pointer">📋</button>`;
+  return S.items.map((it,i)=>`<div style="margin:.3rem 0 .1rem;opacity:.7">🙋 ${esc(it.q)}</div>`
+    +snoteAiParts(it.a||'').map((p,j)=>`<div style="display:flex;gap:.2rem;align-items:flex-start;margin:.15rem 0;padding:.15rem .3rem;border:1px solid var(--line);border-radius:6px">${p.code
+      ?`<pre style="margin:0;flex:1;min-width:0;white-space:pre-wrap;word-break:break-word;font-size:.74rem">${esc(p.text)}</pre>`
+      :`<div style="flex:1;min-width:0;white-space:pre-wrap">${esc(p.text)}</div>`}${cp(i,j,p.code)}</div>`).join('')
+    +(it.busy&&!it.a?`<div style="opacity:.6">… asking ${esc(it.model||'')}</div>`:'')
+    +(it.err?`<div style="color:var(--err)">✗ ${esc(it.err)}</div>`:'')).join('')
+    +(S.items.some(x=>x.busy)?'':`<div style="text-align:right"><button data-snoteaiclear="${esc(c)}" title="forget this conversation" style="font-size:.66rem;background:none;color:inherit;border:none;opacity:.7;cursor:pointer">✕ clear</button></div>`);}
+function snoteAiPaint(c){const v=snoteAiHTML(c);
+  const docs=[document];if(focusWin&&!focusWin.closed)docs.push(focusWin.document);
+  for(const w of Object.values(ffPop))if(w&&!w.closed)docs.push(w.document);
+  docs.forEach(d=>d.querySelectorAll('[data-snoteai]').forEach(el=>{if(el.dataset.snoteai!==c||el._v===v)return;
+    const end=el.scrollHeight-el.scrollTop-el.clientHeight<30;el._v=v;el.innerHTML=v;if(end)el.scrollTop=el.scrollHeight;}));}
+async function snoteAsk(c){
+  const q=(snoteTxt()[c]||'').trim();
+  if(!q){toast('type a question in the box first','warn');return;}
+  const P=aiPrefs();
+  if(!aiUrlOk(P.url)){toast('the local model address must be on this computer (localhost) — Preferences → Local model',true,'snoteai');return;}
+  const A=window._snoteAI=window._snoteAI||{},S=A[c]=A[c]||{items:[]};
+  if(S.items.some(x=>x.busy))return;
+  const hist=S.items.filter(x=>x.a&&!x.err).slice(-3).flatMap(x=>[{role:'user',content:x.q},{role:'assistant',content:x.a}]);
+  const it={q,a:'',busy:true,model:P.model};S.items.push(it);if(S.items.length>8)S.items.shift();
+  snoteTxtSet(c,'');snoteAll(c).forEach(o=>{o.value='';});
+  snoteAiPaint(c);
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),180000);
+  try{
+    const r=await fetch(P.url+'/api/chat',{method:'POST',signal:ac.signal,body:JSON.stringify({model:P.model,stream:true,think:false,
+      keep_alive:'10m',options:{num_predict:800},messages:[{role:'system',content:SNOTE_AI_SYS},...hist,{role:'user',content:q}]})});
+    if(!r.ok){let m='';try{m=(await r.json()).error||'';}catch(_){}throw new Error(m||('HTTP '+r.status));}
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf='',t0=0;
+    for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+      let nl;while((nl=buf.indexOf('\n'))>=0){const ln=buf.slice(0,nl).trim();buf=buf.slice(nl+1);if(!ln)continue;
+        const d=JSON.parse(ln);if(d.error)throw new Error(d.error);if(d.message&&d.message.content)it.a+=d.message.content;}
+      const n=Date.now();if(n-t0>150){t0=n;snoteAiPaint(c);}}
+    if(!it.a.trim())throw new Error('the model gave an empty answer');
+    toastClear('snoteai',true);
+  }catch(e){
+    it.err=e.name==='AbortError'?'no answer in 3 minutes'
+      :/fetch|NetworkError|Load failed/i.test(e.message)?'could not reach Ollama at '+P.url
+        +(location.protocol==='file:'?' — or it refused a page opened as a file (Preferences → Local model)':' — is it running?')
+      :e.message;
+    if(!it.a){snoteTxtSet(c,q);snoteAll(c).forEach(o=>{if(!o.value)o.value=q;});}   // the question goes back in the box
+  }finally{clearTimeout(tm);it.busy=false;snoteAiPaint(c);}}
 /* 31.0 (2026-12-17): the HID Note box grows with its text, up to 60% of
    its window; a size dragged by hand wins until the window redraws. */
 function ffNoteGrow(t){
@@ -20120,6 +20195,7 @@ const PF_TABS = [
   { id:'bench',  label:'Benchmark'      },
   { id:'os',     label:'OS'             },
   { id:'msg',    label:'Messages'       },
+  { id:'ai',     label:'Local model'    },
   { id:'stats',  label:'Usage/Performance/Training' }
 ];
 
@@ -20148,6 +20224,32 @@ const pfHelp = (title, html) =>
   `<details class="pfhelp"><summary>${esc(title)}</summary><div>${html}</div></details>`;
 
 const PF_SECTIONS = {
+
+  // 31.9: the local model a Special Notes box asks
+  ai: () => { const P = aiPrefs(); return `
+    <div class="pfrow">
+      <label for="pf-ai-model">Model</label>
+      <input id="pf-ai-model" value="${esc(P.model)}" style="width:12rem" spellcheck="false">
+      ${pfHelp('What this is', `
+        <p><b>🤖 ask</b> under a Special Notes box (or ⌘/Ctrl+Shift+Enter in
+        it) sends the box's text to this Ollama model on this computer and
+        shows the answer under the box, each paragraph and code block with a
+        📋 copy button. Nothing goes to Pi1, and the question is not saved as
+        a note. The last three exchanges go with the next question; ✕ clear
+        forgets them.</p>`)}
+    </div>
+    <div class="pfrow">
+      <label for="pf-ai-url">Ollama address</label>
+      <input id="pf-ai-url" value="${esc(P.url)}" style="width:14rem" spellcheck="false">
+      ${pfHelp('Only this computer', `
+        <p>Must be <code>localhost</code>, <code>127.0.0.1</code> or
+        <code>[::1]</code>: the page refuses any other host, so notes cannot
+        leave the computer this way.</p>
+        <p>Ollama answers pages opened from <code>http://localhost</code> by
+        default. A page opened as a file (<code>file://</code>) reaches it as
+        origin <code>null</code>, which Ollama refuses unless its
+        <code>OLLAMA_ORIGINS</code> setting allows it.</p>`)}
+    </div>`; },
 
   // 31.7: how long messages stay, and where they appear
   msg: () => {
@@ -20427,6 +20529,8 @@ function pfInit(){
     else if(id === 'pf-evauto') (PREFS.look = PREFS.look || {}).evauto = e.target.checked;
     else if(id === 'pf-evsecs')
       (PREFS.look = PREFS.look || {}).evsecs = Math.min(3600, Math.max(1, Math.round(+e.target.value) || 60));
+    else if(id.startsWith('pf-ai-'))                       // 31.9
+      (PREFS.ai = PREFS.ai || {})[id.slice(6)] = e.target.value.trim() || undefined;
     else if(id.startsWith('pf-msg-')){                     // 31.7
       const k = id.slice(7), v = e.target.value;
       (PREFS.msg = PREFS.msg || {})[k] = ['where', 'side', 'room'].includes(k) ? v : (+v > 0 ? +v : undefined); }
