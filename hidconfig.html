@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.4</title>
+<title>HID Config 31.5</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2045,6 +2045,10 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.5',items:[
+   {t:'Tap counts on a layer key or tap/hold button: “2nd tap” and “3rd tap” beside Tap (on layer 0), with the gap between taps — holding still opens the layer',k:'editorbody'},
+   {t:'An empty 2nd/3rd tap repeats the 1st tap, so a click tapped twice is still a double-click',k:'editorbody'},
+   {t:'On any other layer, a layer key or button offers “set its taps on layer 0 →” instead of letting a tap be saved as that layer\'s mapping',k:'editorbody'}]},
  {v:'31.4',items:[
    {t:'Special Notes boxes: one for each note tag other than HID Notes (Questions, RStudio…), on the page and/or in the floating window — ⌘/Ctrl+Enter saves it there, as ;;q;; would',k:'snote'},
    {t:'Floating window: ⤒ Pin to top / ⤓ Pin to bottom on each section — a pinned section stays in view while the rest scrolls',k:'focuschip'},
@@ -13547,6 +13551,8 @@ function keyFeaturesHTML(dev,u){
     ${f.length?`<table style="width:100%">${f.map(row).join('')}</table>`:'<div class="muted">nothing but itself</div>'}</details>`;}
 function renderEditor(){
   _renderEditorBody();
+  // 31.5: from a layer view, straight to where a key's taps are set
+  {const g=$('tapGoL0');if(g)g.onclick=e=>{e.preventDefault();layer=0;render();};}
   try{tapsLayout();}catch(e){console.warn('tapsLayout',e);}       // 30.10
   // 29.24.4: what the clicked key IS -- its code, usage and meaning
   if(sel&&sel.type==='key'&&sel.id!=null){const ed=$('editorbody');
@@ -13841,40 +13847,57 @@ function _renderEditorBody(){
   const _tapTxt=srcLayer==null?'':(_tapNone(_tapA)?' · tap: nothing'
     :(isBtn&&_tapA[0]==='btn'&&+_tapA[1]===sel.id)?' · tap: click'
     :' · tap: '+actShort(_tapA))+(_tapMs?' ≤'+_tapMs+' ms':'');
-  const layerBadge=srcLayer!=null?` <span class="status layerkey" style="background:rgba(184,134,11,.55)" title="${layer===0?'Edit this here.':'This belongs to the button itself — edit it on layer 0.'}">Hold → Layer ${srcLayer}${esc(_tapTxt)}${layer===0?'':' (set on layer 0)'}</span>`:'';
+  const layerBadge=srcLayer!=null?` <span class="status layerkey" style="background:rgba(184,134,11,.55)" title="${layer===0?'Edit this here.':'This belongs to the button itself — edit it on layer 0.'}">Hold → Layer ${srcLayer}${esc(_tapTxt)}${layer===0?'':' (set on layer 0)'}</span>${layer===0?'':` <a href="#" id="tapGoL0" style="font-size:.78rem" title="Taps (1st, 2nd, 3rd) and the hold belong to the ${isBtn?'button':'key'} itself, on every layer -- they are set on layer 0. What you set here is only what it does while layer ${layer} is held.">set its taps on layer 0 →</a>`}`:'';
   // The Tap picker offered beside "Hold → Layer" (refresh() below).
   // 30.34.3: Nothing and Key… too, keys as well as buttons, and the tap
   // time beside it. A tap fires only on a quick press-and-release with
   // nothing else pressed and no other layer held.
-  const _tapPickHTML=()=>{
-    // a button with no tap/hold yet clicks itself; a key taps to nothing
-    const cur=_tapA===undefined?['btn',sel.id]:_tapA;
+  // 31.5: a tap may count: ["taps", {gap_ms, more:{2:…,3:…}}, first].
+  const _tapSplit=a=>(a&&a[0]==='taps')?{first:a[2]==null?null:a[2],more:(a[1]&&a[1].more)||{},gap:(a[1]&&a[1].gap_ms)||null}:{first:a,more:{},gap:null};
+  const _tapSel=(id,cur,allowKeep)=>{
     const none=_tapNone(cur);
     const isClick=isBtn&&!none&&cur[0]==='btn'&&+cur[1]===sel.id;
     const curMac=!none&&cur[0]==='macro'?+cur[1]:null;
     const isKey=!none&&cur[0]==='key';
     const other=!none&&!isClick&&!isKey&&curMac==null;
-    return ` <label style="font-size:.78rem;margin-left:.4rem" title="A quick TAP does this; HOLDING opens the layer. A tap counts only when nothing else is pressed in between and no other layer is held. Set here on layer 0.">Tap:
-      <select id="tapAct" style="width:auto">
-        <option value="none" ${none?'selected':''}>nothing</option>
+    return `<select id="${id}" style="width:auto">
+        <option value="none" ${none?'selected':''}>${id==='tapAct'?'nothing':'1st tap ×'+(id==='tapAct2'?2:3)}</option>
         ${isBtn?`<option value="click" ${isClick?'selected':''}>click (${esc(btnLabel(sel.id).replace(/\s*\(.*\)$/,''))})</option>`:''}
         <option value="key" ${isKey?'selected':''}>Key…</option>
-        ${other?`<option value="keep" selected>${esc(actShort(cur))} (current)</option>`:''}
+        ${other&&allowKeep?`<option value="keep" selected>${esc(actShort(cur))} (current)</option>`:''}
         ${Object.keys(cfg.macros||{}).map(Number).sort((a,b)=>a-b).map(n=>
           `<option value="macro:${n}" ${n===curMac?'selected':''}>Macro ${n} · ${esc(macroLabel(n))}</option>`).join('')}
-      </select></label>${isKey?` <select id="tapKey" style="width:auto">${keyOpts(+cur[1])}</select>`:''}
+      </select>${isKey?` <select id="${id}Key" style="width:auto">${keyOpts(+cur[1])}</select>`:''}`;};
+  const _tapPickHTML=()=>{
+    // a button with no tap/hold yet clicks itself; a key taps to nothing
+    const cur=_tapA===undefined?['btn',sel.id]:_tapA;
+    const sp=_tapSplit(cur);
+    const m2=sp.more[2]||sp.more['2']||null,m3=sp.more[3]||sp.more['3']||null;
+    return ` <label style="font-size:.78rem;margin-left:.4rem" title="A quick TAP does this; HOLDING opens the layer. A tap counts only when nothing else is pressed in between and no other layer is held. Set here on layer 0.">Tap:
+      ${_tapSel('tapAct',sp.first===undefined?null:sp.first,true)}</label>
       <label style="font-size:.78rem;margin-left:.3rem" title="How quickly the press must be let go for it to count as a tap. Empty = 190 ms.">within
-        <input id="tapMs" type="number" min="10" max="2000" step="10" placeholder="190" value="${_tapMs||''}" style="width:4.5em"> ms</label>`;};
+        <input id="tapMs" type="number" min="10" max="2000" step="10" placeholder="190" value="${_tapMs||''}" style="width:4.5em"> ms</label>
+      <div style="font-size:.78rem;margin:.2rem 0 0 .4rem" title="31.5: tapped twice or three times in a row (each a quick tap, within the gap of the last), it does this instead. The layer still opens when held.">
+        2nd tap: ${_tapSel('tapAct2',m2,true)}
+        3rd tap: ${_tapSel('tapAct3',m3,true)}
+        <label>gap ≤ <input id="tapGap" type="number" min="50" max="2000" step="10" placeholder="300" value="${sp.gap||''}" style="width:4.5em"> ms</label></div>`;};
   // What the Tap controls say, as [action, ms|null]; undefined when the
   // picker is not on screen (keep what is stored).
   const _tapRead=()=>{
     const ts=$('tapAct');if(!ts)return undefined;
-    const v=ts.value;let a;
-    if(v==='none')a=null;
-    else if(v==='click')a=['btn',sel.id];
-    else if(v==='key')a=['key',$('tapKey')?+$('tapKey').value:0x2A];
-    else if(v.startsWith('macro:'))a=['macro',+v.slice(6)];
-    else a=_tapA===undefined?['btn',sel.id]:_tapA;           // keep
+    const sp=_tapSplit(_tapA===undefined?['btn',sel.id]:_tapA);
+    const one=(id,keepA)=>{const el=$(id);if(!el)return keepA;const v=el.value;
+      if(v==='none')return null;
+      if(v==='click')return['btn',sel.id];
+      if(v==='key')return['key',$(id+'Key')?+$(id+'Key').value:0x2A];
+      if(v.startsWith('macro:'))return['macro',+v.slice(6)];
+      return keepA;};                                        // keep
+    let a=one('tapAct',sp.first===undefined?['btn',sel.id]:sp.first);
+    const a2=one('tapAct2',sp.more[2]||sp.more['2']||null),a3=one('tapAct3',sp.more[3]||sp.more['3']||null);
+    if(a2||a3){const more={};if(a2)more[2]=a2;if(a3)more[3]=a3;
+      const g=parseInt(($('tapGap')||{}).value,10),spec={more};
+      if(g>=50&&g<=2000)spec.gap_ms=g;
+      a=['taps',spec,a];}
     const m=parseInt(($('tapMs')||{}).value,10);
     return[a,(m>=10&&m<=2000)?m:null];};
   // Layer 0 only. 27.6: never for Scroll up/down (20/21): a detent has no
