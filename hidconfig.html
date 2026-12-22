@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.9</title>
+<title>HID Config 31.10</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -541,7 +541,7 @@ padding:.5rem;border:1px dashed var(--warn);border-radius:8px}
 #dragmsg{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);
 background:rgba(30,30,30,.75);color:#fff;padding:.4rem .9rem;border-radius:999px;
 font-size:.8rem;display:none;z-index:99}
-#popover{position:absolute;z-index:50;background:Canvas;border:1px solid var(--line);
+#popover{position:absolute;z-index:61   /* 31.10: above the sticky tab rows (55/54) and the top bar (60) */;background:Canvas;border:1px solid var(--line);
 border-radius:10px;padding:.6rem;font-size:.83rem;box-shadow:0 4px 18px rgba(0,0,0,.3);display:none}
 .pluspill{display:inline-block;padding:.05rem .5rem;border-radius:999px;background:var(--warn);
 color:#000;font-weight:700;cursor:grab}
@@ -2045,6 +2045,12 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.10',items:[
+   {t:'Floating window 📋 with Pi1’s Wi-Fi off: turns it on, collects the Mac’s copy, turns it off again',k:'focuschip'},
+   {t:'Copy to Pi1 on the Mac keeps trying for 10 minutes when Pi1 is unreachable',k:'frommac'},
+   {t:'Floating Text Transform: the box first, ↶ and 📋 beside the transforms, search below (no “more…”)',k:'focuschip'},
+   {t:'HID Note box widens to its text into the free space, even after a hand-resize',k:'qnote'},
+   {t:'The version popover shows above the Usage/Performance tabs',k:'uiver'}]},
  {v:'31.9',items:[
    {t:'Special Notes boxes: 🤖 ask sends the text to a local model (Ollama, on this computer) — answers as short items with 📋 copy',k:'snotepage'},
    {t:'Preferences → Local model: which model, and the Ollama address (this computer only)',k:'prefs'}]},
@@ -9866,7 +9872,36 @@ function _copyByCommand(d,t){
     d.body.appendChild(ta);ta.select();const ok=d.execCommand('copy');ta.remove();return ok;}
   catch(_){return false;}}
 function _ffMacDone(t){_ffMacHeld=null;
-  _ffMacMsg=`✓ ${t.length.toLocaleString()} characters copied · type: ${fromMacParts(t.length)}`;}
+  _ffMacMsg=`✓ ${t.length.toLocaleString()} characters copied · type: ${fromMacParts(t.length)}`+_ffMacNote;_ffMacNote='';}
+/* 31.10 (2026-12-22): with Pi1's Wi-Fi off, the Mac's Copy to Pi1 cannot
+   reach it unless the Mac is the computer on Pi1's USB network. Then 📋
+   turns Wi-Fi on, waits for a copy newer than the one Pi1 holds (the Mac
+   keeps retrying a copy that failed -- tools/mac/copy_to_pi1.sh), and turns
+   Wi-Fi off again for the time that was left. */
+const COPY_WIFI_WAIT_MS=90000;
+let _ffMacNote='';
+function macCutOff(){
+  if(!wifi||wifi.state!=='off')return false;
+  const onMac=/Mac/i.test(navigator.platform||navigator.userAgent||'');
+  if(!usbnet&&device)usbnetAsk('');
+  return !(onMac&&usbnet&&usbnet.present&&usbnet.link);}
+async function ffCopyViaWifi(){
+  const left=Math.max(0,wifi.left_s-(Date.now()-wifiAt)/1000);
+  const base=await fromMacFetch();const ts0=+base.ts||0;
+  _ffMacMsg='📶 turning Pi1’s Wi-Fi on to collect the copy…';renderFocusFloat();
+  wifiAsk('on');
+  const until=Date.now()+COPY_WIFI_WAIT_MS;let o=null;
+  try{
+    while(Date.now()<until){
+      await new Promise(r=>setTimeout(r,_ffMacBig?8000:3000));
+      try{const x=await fromMacFetch();if((+x.ts||0)>ts0){o=x;break;}}catch(_){}
+      _ffMacMsg=`📶 Wi-Fi on — waiting for the Mac’s copy (${Math.max(0,Math.round((until-Date.now())/1000))} s)`;renderFocusFloat();}
+  }finally{
+    if(left>=90)wifiAsk('off '+Math.min(1440,Math.ceil(left/60)));   // the rest of the time it was off for
+  }
+  _ffMacNote=(o?' · fetched through Wi-Fi':' · no newer copy from the Mac in '+COPY_WIFI_WAIT_MS/1000+' s: this is the last one')
+    +(left>=90?' · Wi-Fi off again':'');
+  return o||base;}
 async function focusCopyFromMac(){
   const w=focusWin;if(!w||w.closed)return;
   const held=_ffMacHeld;
@@ -9876,7 +9911,7 @@ async function focusCopyFromMac(){
       catch(e){_ffMacMsg='✗ the browser will not copy: '+(e&&e.message||e);}}
     renderFocusFloat();return;}
   _ffMacMsg='fetching…';renderFocusFloat();
-  const got=fromMacFetch().then(o=>{const t=String(o.text||'');
+  const got=(macCutOff()?ffCopyViaWifi():fromMacFetch()).then(o=>{const t=String(o.text||'');
     if(!t)throw new Error('nothing sent from the Mac yet');return t;});
   const nav=w.navigator;
   let wrote=Promise.resolve(false);
@@ -9885,7 +9920,7 @@ async function focusCopyFromMac(){
       .then(()=>true,()=>false);}catch(_){}
   let t;
   try{t=await got;}
-  catch(e){_ffMacMsg='✗ '+(e&&e.message||e);renderFocusFloat();return;}
+  catch(e){_ffMacNote='';_ffMacMsg='✗ '+(e&&e.message||e);renderFocusFloat();return;}
   if(await wrote||_copyByCommand(w.document,t))_ffMacDone(t);
   else{_ffMacHeld={t,until:Date.now()+60000};
     _ffMacMsg=`${t.length.toLocaleString()} characters fetched — click 📋 again to copy`;}
@@ -10145,20 +10180,22 @@ function ffPopCloseAll(){for(const k of Object.keys(ffPop)){try{ffPop[k].close()
 function ffTxHTML(){
   let v='';try{v=localStorage.getItem('hc.fftx')||'';}catch(_){}
   let L=[];try{L=txAll();}catch(_){}
-  const pins=L.filter(x=>x.primary),rest=L.filter(x=>!x.primary);
-  // 31.8 (2026-12-22): a search first; it shows every matching transform
-  // as a button (ffTxFilter), Enter runs the first.
-  return `<input type="search" data-fftxq="1" value="${esc(_fftxQ)}" placeholder="🔎 search transforms — Enter runs the first" autocomplete="off"
-      style="width:100%;box-sizing:border-box;font-size:.78rem;margin-bottom:.2rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">
-    <div data-fftxhits style="display:none;flex-wrap:wrap;gap:.2rem;margin-bottom:.2rem">${L.map(x=>
-      `<button data-fftx="${esc(x.id)}" data-fftxk="${esc((x.label+' '+txDesc(x.id).split('\n')[0]).toLowerCase())}" style="font-size:.72rem;display:none" title="${esc(txDesc(x.id).split('\n')[0])}">${esc(x.label)}</button>`).join('')}</div>
-    <textarea id="fftx" rows="3" placeholder="paste text, then pick a transform"
+  const pins=L.filter(x=>x.primary);
+  // 31.8 (2026-12-22): the search shows every matching transform as a
+  // button (ffTxFilter); Enter runs the first.
+  // 31.10: the box first, with ↶ and 📋 beside the pinned transforms; the
+  // search below it (it replaced "more…").
+  return `<textarea id="fftx" rows="3" placeholder="paste text, then pick a transform"
       style="width:100%;box-sizing:border-box;font:.8rem ui-monospace,monospace;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(v)}</textarea>
-    <div style="display:flex;flex-wrap:wrap;gap:.2rem;margin-top:.15rem">
+    <div style="display:flex;flex-wrap:wrap;gap:.2rem;margin:.15rem 0 .2rem">
       ${pins.map(x=>`<button data-fftx="${esc(x.id)}" style="font-size:.72rem" title="${esc(txDesc(x.id).split('\n')[0])}">${esc(x.label)}</button>`).join('')}
-      ${rest.length?`<select data-fftxsel style="font-size:.72rem"><option value="">more…</option>${rest.map(x=>`<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select>`:''}
+      <span style="margin-left:auto;display:flex;gap:.2rem">
       <button data-fftxundo title="put back the text before the last transform" style="font-size:.72rem">↶</button>
-      <button data-fftxcopy title="copy the box" style="font-size:.72rem">📋</button></div>`;}
+      <button data-fftxcopy title="copy the box" style="font-size:.72rem">📋</button></span></div>
+    <input type="search" data-fftxq="1" value="${esc(_fftxQ)}" placeholder="🔎 search transforms — Enter runs the first" autocomplete="off"
+      style="width:100%;box-sizing:border-box;font-size:.78rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">
+    <div data-fftxhits style="display:none;flex-wrap:wrap;gap:.2rem;margin-top:.2rem">${L.map(x=>
+      `<button data-fftx="${esc(x.id)}" data-fftxk="${esc((x.label+' '+txDesc(x.id).split('\n')[0]).toLowerCase())}" style="font-size:.72rem;display:none" title="${esc(txDesc(x.id).split('\n')[0])}">${esc(x.label)}</button>`).join('')}</div>`;}
 let _fftxQ='';
 function ffTxFilter(inp){
   _fftxQ=inp.value;
@@ -10320,6 +10357,7 @@ async function snoteAsk(c){
 /* 31.0 (2026-12-17): the HID Note box grows with its text, up to 60% of
    its window; a size dragged by hand wins until the window redraws. */
 function ffNoteGrow(t){
+  if(t)t.style.width='';                // 31.10: always the full width of its section
   if(!t||t.dataset.sized)return;
   const H=(t.ownerDocument.defaultView||window).innerHeight||600;
   t.style.height='auto';
@@ -14983,9 +15021,19 @@ function foldEnhance(root){
 (function(){
   const t=$('qnote');if(!t)return;
   try{t.value=localStorage.getItem('hc.qnote')||'';}catch(_){}
-  const grow=()=>{if(t.dataset.sized)return;   // a hand-resize wins
-    t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,(window.innerHeight||800)*0.5)+'px';
-    t.style.width=t.value.length>40?qnoteRoom(t)+'px':'17rem';};
+  // 31.10 (2026-12-22): width first -- the box widens to its longest line,
+  // into the free space, before it grows down; a hand-resize keeps only its
+  // height, so typing still takes the width back.
+  const grow=()=>{t.style.width=qnoteFit(t)+'px';
+    if(t.dataset.sized)return;   // a hand-resize wins
+    t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,(window.innerHeight||800)*0.5)+'px';};
+  function qnoteFit(t){
+    const rem=parseFloat(getComputedStyle(document.documentElement).fontSize)||16;
+    if(!t.value)return 17*rem;
+    const cs=getComputedStyle(t),c=qnoteFit.c||(qnoteFit.c=document.createElement('canvas').getContext('2d'));
+    c.font=cs.font||(cs.fontSize+' '+cs.fontFamily);
+    const w=Math.max(...t.value.split('\n').map(l=>c.measureText(l).width));
+    return Math.min(qnoteRoom(t),Math.max(17*rem,Math.ceil(w)+(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0)+24));}
   // 30.34.8: widen only into free space. #topright is anchored right, so a
   // wider box grows LEFTWARD, and min(38rem,60vw) ran over Save to device.
   // Room = from the box's right edge back to the nearest top-bar control
@@ -21130,8 +21178,8 @@ function wifiMinutes(){
 }
 // 31.7 (2026-12-22): no confirm -- it is undone with one click; what it
 // means is in WIFI_OFF_TIP, the buttons' hover text.
-const WIFI_OFF_TIP = 'Until then Pi1 is reachable only through this page over the USB cable;'
-  + ' Copy to Pi1 and ssh will not work. Turn it back on here at any time.';
+const WIFI_OFF_TIP = 'Until then Pi1 is reachable only through this page over the USB cable and ssh will not work;'
+  + ' a Copy to Pi1 from the Mac waits, and 📋 turns Wi-Fi on just long enough to collect it (31.10). Turn it back on here at any time.';
 function wifiOffAsk(win){
   const mins = wifiMinutes();
   if(!mins){ toast('pick from 1 minute to 24 hours (Performance tab → Pi1\'s Wi-Fi)', true); return; }
