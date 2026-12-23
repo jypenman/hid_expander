@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.15</title>
+<title>HID Config 31.16</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1205,7 +1205,7 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
   <div class="panel" id="recentpanel" data-uikey="log-recent">
     <h2 style="font-size:1rem">↶ Recent changes</h2>
     <p class="muted" style="font-size:.8rem">The values your last saves changed, newest first. <b>↶ Undo</b> puts
-      one back and leaves everything else as it is; then ⬆ Save to device.</p>
+      one back and leaves everything else as it is (<b>↷ Redo</b> takes the undo back); then ⬆ Save to device.</p>
     <div class="bar"><button id="recentload">⟳ Read recent changes from the Pi</button>
       <span class="muted" id="recenthint">needs a connected device</span></div>
     <div id="recentbody" style="margin-top:.4rem;font-size:.8rem"></div>
@@ -2058,6 +2058,8 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.16',items:[
+   {t:'Recent changes: ↷ Redo beside an undone change puts back what the save made',k:'log-recent'}]},
  {v:'31.15',items:[
    {t:'Floating window: 📋 Copy from Mac and 📶 Wi-Fi are their own section — drag, pin, or ⧉ open it in its own small window',k:'focuschip'},
    {t:'Floating window: 📶 Wi-Fi shows “turning off…/on…” as soon as it is clicked',k:'focuschip'},
@@ -8129,7 +8131,7 @@ function renderRecent(saves){
             const d = !r.from_absent && !r.to_absent && histIdDiff(r.from, r.to);
             if(d) return d.map(x => `<div style="white-space:pre-line"><span class="muted">${esc(x.then)}</span> → ${esc(x.now)}</div>`).join('');
             return `<span class="muted">${esc(recentVal(r, r.from, r.from_absent))}</span> → ${esc(recentVal(r, r.to, r.to_absent))}`; })()}</span>
-        ${r.undone ? '<span class="muted">undone</span>'
+        ${r.undone ? `<span class="muted">undone</span> <button class="txmini" data-rredo="${si},${ri}" title="Put back the value this save made (redo)">↷ Redo</button>`
           : r.big ? '<span class="muted" title="Open that version under Versions kept on the Pi to put it back">—</span>'
           : `<button class="txmini" data-rundo="${si},${ri}" title="Put the value from before this save back">↶ Undo</button>`}
       </div>`).join('')}
@@ -8151,6 +8153,25 @@ function renderRecent(saves){
     toast(bad.length
       ? `undone — but this leaves ${bad.length} dangling reference(s): ` + bad.slice(0,3).join('; ')
       : 'undone — ⬆ Save to device to apply', bad.length > 0);
+  });
+  // 31.16 (2026-12-23): Redo puts back what the save made, after an Undo
+  el.querySelectorAll('[data-rredo]').forEach(b => b.onclick = () => {
+    const [si, ri] = b.dataset.rredo.split(',').map(Number);
+    const r = _recent[si].rows[ri];
+    const now = histAt(cfg, r.path);
+    const expect = r.from_absent ? undefined : r.from;
+    if(JSON.stringify(now) !== JSON.stringify(expect)
+       && !confirm(histPathLabel(r.path) + ' has changed since the undo.\n\nNow: '
+         + (now === undefined ? '(absent)' : histValLabel(now))
+         + '\nRedo puts back: ' + (r.to_absent ? '(absent)' : histValLabel(r.to)) + '\n\nPut it back anyway?'))
+      return;
+    histRevertRow({path: r.path, from: r.to_absent ? undefined : r.to});
+    r.undone = false;
+    const bad = histDangling(cfg);
+    render(); renderRecent(_recent);
+    toast(bad.length
+      ? `redone — but this leaves ${bad.length} dangling reference(s): ` + bad.slice(0,3).join('; ')
+      : 'redone — ⬆ Save to device to apply', bad.length > 0);
   });
 }
 
