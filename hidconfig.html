@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.16</title>
+<title>HID Config 31.16.1</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2058,6 +2058,8 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.16.1',items:[
+   {t:'Floating window: several sections pinned to the top all stay there (and several to the bottom)',k:'focuschip'}]},
  {v:'31.16',items:[
    {t:'Recent changes: ↷ Redo beside an undone change puts back what the save made',k:'log-recent'}]},
  {v:'31.15',items:[
@@ -10620,7 +10622,9 @@ function renderFocusFloat(flash){
     <nav style="position:sticky;top:0;display:flex;flex-direction:column;gap:.25rem;padding-top:.1rem">${   /* 31.4: icons down the left */
       here.map(k=>`<a href="#" data-ffgo="${k}" title="${esc(FF_SECS[k])}" style="text-decoration:none;font-size:.95rem;line-height:1.2">${ffIcon(k)}</a>`).join('')}</nav>
     <div style="flex:1;min-width:0;display:flex;flex-direction:${row?'row':'column'};gap:.5rem;align-items:flex-start;flex-wrap:${row?'nowrap':'wrap'}">
-    ${here.map(k=>ffSection(k,parts[k],row)).join('')}</div></div>`;
+    ${row?here.map(k=>ffSection(k,parts[k],row)).join(''):(()=>{const P=ffPins(),S=k=>ffSection(k,parts[k],false);
+      return ffPinGroup('top',here.filter(k=>P[k]==='top').map(S).join(''))+here.filter(k=>!P[k]).map(S).join('')
+        +ffPinGroup('bottom',here.filter(k=>P[k]==='bottom').map(S).join(''));})()}</div></div>`;
   for(const[k,w]of Object.entries(ffPop)){
     if(w.closed){delete ffPop[k];continue;}
     w.document.body.style.cssText=d.body.style.cssText.replace(/background:[^;]+/,'background:Canvas');
@@ -10693,6 +10697,11 @@ function ffPins(){let p={};try{p=JSON.parse(localStorage.getItem('hc.ffpin')||'{
 function ffPinsSet(p){try{localStorage.setItem('hc.ffpin',JSON.stringify(p));}catch(_){}}
 function ffPinned(order){const p=ffPins();
   return [...order.filter(k=>p[k]==='top'),...order.filter(k=>!p[k]),...order.filter(k=>p[k]==='bottom')];}
+/* 31.16.1 (2026-12-23): all the sections pinned to one end, in one sticky
+   box: top above bottom above the rest (31.13), at most 40% of the window,
+   scrolling inside (31.15). */
+function ffPinGroup(end,html){
+  return html?`<div data-pins="${end}" style="position:sticky;${end==='top'?'top:0;z-index:4':'bottom:0;z-index:3'};background:Canvas;padding:.15rem 0;max-height:40vh;overflow:auto;width:100%">${html}</div>`:'';}
 function ffSection(k,inner,row,popped){
   const pin=popped?null:ffPins()[k];
   const pinA=(w,ch,t)=>`<a href="#" data-ffpin="${k}:${w}" title="${pin===w?'unpin':t}" style="color:inherit;text-decoration:none;${pin===w?'opacity:1;font-weight:700':'opacity:.55'}">${ch}</a>`;
@@ -10701,8 +10710,10 @@ function ffSection(k,inner,row,popped){
   // the bottom pin, later in the page, painted over the top one)
   // 31.15: at most 40% of the window each, scrolling inside, so a pin that
   // grows (Learning with many keys) cannot cover what the icons jump to
-  const stick=pin&&!row?`position:sticky;${pin==='top'?'top:0;z-index:4':'bottom:0;z-index:3'};background:Canvas;padding:.15rem 0;max-height:40vh;overflow:auto;`
-    :row?'':'position:relative;z-index:1;';
+  // 31.16.1: the sticking is done by ffPinGroup, which holds every section
+  // pinned to one end; each section pinned on its own stuck at top:0, so a
+  // second top pin covered the first
+  const stick=row?'':'position:relative;z-index:1;';
   return `<section class="ffsec" data-sec="${k}" style="margin-bottom:.4rem;${stick}${row?'flex:1 1 0;min-width:12rem':'width:100%'}">
     <div style="display:flex;gap:.3rem;align-items:center;font-size:.72rem;opacity:.75">
       ${popped?'':`<span class="fsgrip" data-sec="${k}" title="drag to move this section" style="cursor:grab;user-select:none;touch-action:none">⠿</span>`}${FF_SECS[k]}
@@ -11055,8 +11066,7 @@ function ffBind(doc){
     if(go){e.preventDefault();const sec=doc.querySelector(`.ffsec[data-sec="${go.dataset.ffgo}"]`);   // 31.4
       if(sec){
         // 31.15: land below the top-pinned sections, which would cover it
-        const pins=ffPins(),k=go.dataset.ffgo;let topH=0;
-        if(!pins[k])doc.querySelectorAll('.ffsec').forEach(s=>{if(pins[s.dataset.sec]==='top')topH+=s.offsetHeight;});
+        const g=doc.querySelector('[data-pins="top"]'),topH=g&&!g.contains(sec)?g.offsetHeight:0;
         sec.style.scrollMarginTop=topH?topH+4+'px':'';
         sec.scrollIntoView({block:'start',inline:'start',behavior:'smooth'});
         try{sec.animate([{outline:'2px solid #2e8b57'},{outline:'2px solid transparent'}],{duration:700});}catch(_){}}return;}
