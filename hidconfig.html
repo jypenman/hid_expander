@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.11</title>
+<title>HID Config 31.12</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -603,6 +603,12 @@ min-width:0}
 /* 29.20: Left Alt cannot be seen by this browser in Mac option/alt mode */
 body.lalt-hidden .kabs .key[data-canon="226"]::after{content:'*';position:absolute;
   bottom:-3px;left:50%;transform:translateX(-50%);color:var(--warn);font-weight:700;font-size:.9rem}
+/* 31.12: Shortcut map keys: the key's name small at the top, what it does below */
+.kabs .key.smapkey{flex-direction:column;justify-content:flex-start;align-items:stretch;overflow:hidden;
+  padding:1px 3px;font-size:.55rem;line-height:1.08;text-align:left;cursor:pointer}
+.smapkey .smk{font-size:.6rem;opacity:.65;font-weight:600;white-space:nowrap}
+.smapkey .smd{white-space:normal;word-break:break-word;overflow:hidden}
+.kabs .key.smapkey.sel{outline:3px solid var(--hi);outline-offset:1px;z-index:4}
 .grouptag{font-size:.68rem;font-weight:600;padding:0 .45rem;border-radius:999px;
   background:Canvas;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4;z-index:6}
 td.grpsel{outline:2px solid var(--hi);outline-offset:-2px;background:rgba(59,130,246,.12)}
@@ -1274,6 +1280,13 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
       /wk and Total are those counts. <b>Train</b> adds one to the Training list below, which is about
       what you want to <i>learn</i> rather than what you happen to press; <b>Know</b> takes one off it.</p>
     <div id="trackbody"></div>
+  </details>
+  <!-- 31.12: one shortcut set on a wireframe, coloured by group -->
+  <details class="panel" id="smappane" data-uikey="usage-smap">
+    <summary style="cursor:pointer;font-weight:600">🗺 Shortcut map</summary>
+    <p class="muted" style="font-size:.8rem">A shortcut set drawn on a keyboard, one modifier combination
+      at a time, coloured by group. Click a key for everything the set has on it.</p>
+    <div id="smapbody"></div>
   </details>
   <div class="panel" id="trainpane" style="display:none">
     <!-- 29.0 (2026-09-28): the practice keyboard: chosen-to-practise
@@ -2045,6 +2058,11 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.12',items:[
+   {t:'Usage: 🗺 Shortcut map — a shortcut set drawn on a keyboard, one modifier combination at a time (or the ones you hold), each key saying what it does',k:'smappane'},
+   {t:'Shortcut map: coloured by group with tags and lines as on the wireframes; checkboxes show and hide each group',k:'smappane'},
+   {t:'Shortcut map: subgroups you make (＋ subgroup, ✎ assign by clicking keys, or ✨ suggest), in shades of their group’s colour',k:'smappane'},
+   {t:'Shortcut map: drawn on your current keyboard, any of yours, or the US board (also what shows when none is connected)',k:'smappane'}]},
  {v:'31.11',items:[
    {t:'A page left open can no longer save an older profile over a newer one: the Pi refuses it and says why',k:'write'},
    {t:'Focus on…: press the shortcut you think it is, or type a name — it searches every shortcut',k:'focuschip'},
@@ -3597,7 +3615,7 @@ function pfResult(text){
     return;}
   if(text.startsWith('CORPUS')){
     try{ corpusData=JSON.parse(text.slice(text.indexOf('\n')+1));
-         renderTrack(); renderTraining();
+         renderTrack(); renderTraining(); renderShortcutMap();
          if(typeof renderDisamb==='function') renderDisamb();
          if(typeof renderOptChars==='function') renderOptChars();   // 28.3
          if(sel) render();            // held-key labels read the corpus
@@ -5292,7 +5310,8 @@ function holdKey(u,on,dev){
   if(had!==on&&cfg&&(usageIsMod(+u)||layerOfSource('key',baselineOf(dev||'',+u),dev||'')!=null)){
     clearTimeout(holdKey._t);
     holdKey._t=setTimeout(()=>{heldPaintReset();renderStage();
-      if(typeof renderPracticeKbd==='function')renderPracticeKbd();},0);}
+      if(typeof renderPracticeKbd==='function')renderPracticeKbd();
+      if(typeof renderShortcutMap==='function')renderShortcutMap();},0);}
   document.querySelectorAll(_heldSel(u,dev)).forEach(e=>e.classList.toggle('held',on));}
 /* 29.1 (2026-09-28): the browser as a key source while Show key presses is
    off, on Mapping and Usage, never while typing in a field. These are the
@@ -5707,19 +5726,26 @@ function drawGroupTags(d,lay,div,unit,offx,offy,srcs){
         hit=mem.has(`kbd:${L},${c}`)||mem.has(`kbd:*,${c}`);}
       if(hit)pts.push({x:k.x+offx,y:k.y+offy,w:k.w||1,h:k.h||1});});
     if(!pts.length)return;
-    // cluster: chain elements whose boxes are within 1.6 units
-    const cl=[];
-    for(const p of pts){
-      const near=cl.filter(c=>c.some(q=>Math.abs(q.x-p.x)<1.6+Math.max(p.w,q.w)&&Math.abs(q.y-p.y)<1.6));
-      if(!near.length)cl.push([p]);
-      else{const m=near[0];m.push(p);
-        for(const o of near.slice(1)){m.push(...o);cl.splice(cl.indexOf(o),1);}}}
-    cl.sort((a,b)=>b.length-a.length);
     tags.push({name,col:g.color||'#a855f7',dash:GROUP_DASHES[Math.floor(gi/GROUP_COLORS.length)%GROUP_DASHES.length],
-               cl:cl.slice(0,3)});});
+               cl:tagClusters(pts).slice(0,3)});});
+  drawTagPills(div,tags,lay.keys.map(k=>({x:k.x+offx,y:k.y+offy,w:k.w||1,h:k.h||1})),unit);}
+/* 31.12: the clustering and the tag column of drawGroupTags, shared with
+   the Shortcut map. pts: {x,y,w,h} in units. Chains elements whose boxes
+   are within 1.6 units; biggest cluster first. */
+function tagClusters(pts){
+  const cl=[];
+  for(const p of pts){
+    const near=cl.filter(c=>c.some(q=>Math.abs(q.x-p.x)<1.6+Math.max(p.w,q.w)&&Math.abs(q.y-p.y)<1.6));
+    if(!near.length)cl.push([p]);
+    else{const m=near[0];m.push(p);
+      for(const o of near.slice(1)){m.push(...o);cl.splice(cl.indexOf(o),1);}}}
+  cl.sort((a,b)=>b.length-a.length);
+  return cl;}
+// tags: [{name, col, dash, cl}]; boxes: every element, for the extent
+function drawTagPills(div,tags,boxes,unit){
   if(!tags.length)return;
   let maxx=0,maxy=0;
-  for(const k of lay.keys){maxx=Math.max(maxx,k.x+offx+(k.w||1));maxy=Math.max(maxy,k.y+offy+(k.h||1));}
+  for(const k of boxes){maxx=Math.max(maxx,k.x+k.w);maxy=Math.max(maxy,k.y+k.h);}
   const px=(maxx+0.6)*unit,pillW=150,pitch=24;
   // 29.25 (2026-10-08): each tag sits level with its group's largest
   // cluster, ordered top to bottom by them, so lines do not cross.
@@ -9673,6 +9699,338 @@ function renderPracticeKbd(){
   el.querySelectorAll('[data-pkf]').forEach(a=>a.onclick=e=>{e.stopPropagation();focusPick(+a.dataset.pkf);});
   el.querySelectorAll('[data-pkfrm]').forEach(a=>a.onclick=e=>{e.stopPropagation();focusRemove(+a.dataset.pkfrm);});
   renderFocusChip();renderFocusFloat();}
+/* 31.12 (2026-12-23): the Shortcut map -- one shortcut set drawn on a
+   wireframe, one modifier combination at a time, coloured by group the way
+   the Mapping tab's groups are: a tag beside the board with lines to its
+   keys, and checkboxes to show or hide each group. A group is the section
+   the set's description starts with ("Source — Run current line"), else
+   "Other". Subgroups are his: cfg.kbd_subgroups = {set file: {chord as the
+   set writes it: subgroup name}}, drawn in shades of their group's colour.
+   View choices (set, keyboard, modifiers, hidden groups) are this
+   browser's (localStorage); only his clicks write cfg. */
+const SMAP_LS='hc.smap';
+const SMAP_COLORS=['#a855f7','#06b6d4','#f97316','#84cc16','#ec4899','#eab308',
+  '#3b82f6','#ef4444','#14b8a6','#a16207','#64748b','#10b981'];
+const SMAP_SIZES={S:40,M:52,L:64};
+let _smapSel=null,_smapAssign=null,_smapPending={};
+function smapPrefs(){try{return JSON.parse(localStorage.getItem(SMAP_LS)||'{}')||{};}catch(_){return {};}}
+function smapSavePrefs(p){try{localStorage.setItem(SMAP_LS,JSON.stringify(p));}catch(_){}}
+function smapSection(d){const m=/^([^—·]{1,40}?)\s—\s/.exec(String(d||''));return m?m[1].trim():'Other';}
+// the first thing it does, without its section ("Run current line")
+function smapWhat(d){return String(d||'').split(' · ')[0].replace(/^[^—]{1,40}—\s*/,'');}
+function smapSubs(file){return ((cfg&&cfg.kbd_subgroups)||{})[file]||{};}
+// group key: the section, or section + \u0001 + subgroup
+const smapGKey=(sec,sub)=>sub?sec+'\u0001'+sub:sec;
+function smapHsl(hex){
+  const n=parseInt(hex.slice(1),16),r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255;
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,dd=mx-mn;
+  let h=0,s=0;
+  if(dd){s=dd/(1-Math.abs(2*l-1));
+    h=mx===r?((g-b)/dd)%6:mx===g?(b-r)/dd+2:(r-g)/dd+4;h*=60;if(h<0)h+=360;}
+  return [Math.round(h),Math.round(s*100),Math.round(l*100)];}
+// i-th of n subgroup shades of a group's colour: darker to lighter, all
+// clearly the same hue, none equal to the group's own colour
+function smapShade(hex,i,n){
+  const [h,s,l]=smapHsl(hex);
+  // lightness 35-80%: readable as text and lines in both themes
+  const span=Math.min(36,9*(n+1)),c=Math.max(35+span/2,Math.min(80-span/2,l));
+  const L=n<2?(l>57?l-14:l+14):c-span/2+span*i/(n-1);
+  return `hsl(${h},${s}%,${Math.round(Math.abs(L-l)<3?L+4:L)}%)`;}
+/* The set as rows: {k (as written), d, what, sec, sub, g, mods, canon}.
+   Chords that are not one key plus modifiers (mouse, sequences, names the
+   page cannot read) go to `off`, listed under the board. */
+function smapModel(set){
+  const subs=smapSubs(set.file),list=[],off=[];
+  for(const[k,d0]of Object.entries(set.shortcuts||{})){
+    const d=typeof d0==='string'?d0:(d0&&d0.does)||'';
+    const sec=smapSection(d),sub=subs[k]||'';
+    const e={k,d,what:smapWhat(d),sec,sub,g:smapGKey(sec,sub)};
+    const pc=smapParse(k);
+    if(!pc){off.push(e);continue;}
+    e.mods=pc.mods;e.canon=pc.canon;list.push(e);}
+  // groups: sections by size, each with its subgroups (his order: by name)
+  const secN=new Map();
+  for(const e of list.concat(off))secN.set(e.sec,(secN.get(e.sec)||0)+1);
+  const secs=[...secN].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(x=>x[0]);
+  const groups=new Map();
+  secs.forEach((sec,i)=>{
+    const col=SMAP_COLORS[i%SMAP_COLORS.length];
+    const dash=GROUP_DASHES[Math.floor(i/SMAP_COLORS.length)%GROUP_DASHES.length];
+    const subNames=[...new Set(list.concat(off).filter(e=>e.sec===sec&&e.sub).map(e=>e.sub)
+      .concat(_smapPending[set.file+'\u0001'+sec]||[]))].sort((a,b)=>a.localeCompare(b));
+    groups.set(sec,{key:sec,sec,name:sec,col,dash,subs:subNames.map((s,j)=>({key:smapGKey(sec,s),sec,sub:s,
+      name:s,col:smapShade(col,j,subNames.length),dash}))});});
+  const colOf=new Map();
+  for(const g of groups.values()){colOf.set(g.key,g);for(const s of g.subs)colOf.set(s.key,s);}
+  return {list,off,groups,colOf};}
+/* "Ctrl+Shift+K" -> {mods, canon} in the set's own words (host modifier
+   bits, no OS modifier swap), or null -- as parseCorpusChord, which gives
+   the engine's bits instead. */
+function smapParse(s){
+  const parts=String(s||'').split('+').map(x=>x.trim()).filter(Boolean);
+  let mods=0,canon=null;
+  for(const p of parts){
+    const lm=NAME2MOD[p.toLowerCase()];
+    if(lm!==undefined){mods|=MODUSAGE2BIT[lm]||0;continue;}
+    let u=NAME2KEY[p.toLowerCase()];
+    if(u===undefined&&/^0x[0-9a-f]{1,4}$/i.test(p))u=parseInt(p,16);
+    if(u===undefined||canon!==null)return null;
+    canon=u;}
+  return canon===null?null:{mods,canon};}
+function smapKeyboards(){return ((cfg&&cfg.devices)||[]).filter(d=>d.kind==='kbd');}
+/* The keyboard used most recently among those connected now (the engine's
+   last_key_by_device); none connected, or no engine status: null, which is
+   the US board. */
+function smapAutoKb(){
+  if(!lastEng)return null;
+  const last=lastEng.last_key_by_device||{};
+  const conn=smapKeyboards().filter(d=>devIsConnected(d))
+    .sort((a,b)=>(last[b.id]||0)-(last[a.id]||0));
+  return conn[0]||null;}
+// the US board the practice keyboard draws, as wireframe keys
+function smapUsKeys(){
+  const keys=[];
+  PK_ROWS.forEach((r,y)=>{let x=0;
+    for(const k of r){if(!k){x+=0.35;continue;}
+      keys.push({x,y:y?y+0.25:0,w:k[2]||1,h:1,canon:k[1],lab:k[0]});x+=k[2]||1;}});
+  keys.push({x:16.85,y:0,w:1,h:1,canon:0x49,lab:'Ins'},{x:17.85,y:0,w:1,h:1,canon:0x4c,lab:'Del'});
+  return keys;}
+function smapBoard(kbPref){
+  const d=kbPref==='us'?null:kbPref&&kbPref!=='auto'
+    ?smapKeyboards().find(x=>x.id===kbPref)||null:smapAutoKb();
+  if(!d)return {name:'US keyboard',id:'us',keys:smapUsKeys()};
+  const keys=[];
+  for(const k of (layoutFor(d).keys||[])){
+    if(k.u==null||k.btn!=null||k.note||k.fintie)continue;   // not the Fintie's mode rows
+    const canon=baselineOf(d.id,k.u);if(!canon)continue;
+    keys.push({x:k.x,y:k.y,w:k.w||1,h:k.h||1,rot:k.rot,canon,lab:k.label||MODS[canon]||KEYS[canon]||'?'});}
+  if(!keys.length)return {name:'US keyboard',id:'us',keys:smapUsKeys()};
+  return {name:d.name||d.id,id:d.id,keys};}
+// modifier names as the set's OS says them
+function smapModsName(m,mac){
+  if(!m)return 'no modifier';
+  if(m<0)return 'the modifiers you hold';
+  const p=[];
+  if(m&0x01)p.push('Ctrl');
+  if(mac){if(m&0x04)p.push('Option');if(m&0x02)p.push('Shift');if(m&0x08)p.push('Cmd');}
+  else{if(m&0x02)p.push('Shift');if(m&0x04)p.push('Alt');if(m&0x08)p.push('Win');}
+  return p.join('+');}
+/* Subgroups suggested from what each shortcut does -- applied only when he
+   clicks ✨, and only to shortcuts without one; he can rename or remove. */
+const SMAP_SUGGEST=[
+  ['Run',/\b(run|re-run|execute|source (a|the)|send|knit|render|build|test|compile)\b/i],
+  ['Navigation',/\b(go ?to|jump|navigate|next|previous|first|last|switch|move (cursor|focus)|outline|scroll|find|search)\b/i],
+  ['Files',/\b(new|open|save|close|reopen|print|import|export)\b/i],
+  ['Editor',/./]];
+function renderShortcutMap(){
+  const pane=$('smappane'),el=$('smapbody');
+  if(!pane||!el||!pane.open)return;
+  const sets=shortcutCorpus();
+  if(!sets){el.innerHTML=`<p class="muted">The shortcut sets are not loaded yet.
+      ${device?'<button id="smapload">Load shortcut sets</button>':'Connect, then open this again.'}</p>`;
+    const b=$('smapload');if(b)b.onclick=()=>{loadCorpus();b.disabled=true;b.textContent='loading…';};
+    return;}
+  const P=smapPrefs();
+  const aos=/^mac/i.test(cfg&&cfg.active_os||'')?'mac':'win';
+  const fam=s=>/^mac/i.test(s.os||'')?'mac':/^win/i.test(s.os||'')?'win':'';
+  // default: the set holding most of the shortcuts he practises, active
+  // OS first, then the biggest
+  let set=sets.find(s=>s.file===P.file);
+  if(!set){const tr=((cfg&&cfg.kbd_train)||[]).map(_chordNorm),ix=corpusIndex();
+    const sc=s=>{const ks=ix.keys.get(s.file)||new Set();
+      return [tr.filter(n=>ks.has(n)).length,fam(s)===aos?1:0,Object.keys(s.shortcuts||{}).length];};
+    set=sets.slice().sort((a,b)=>{const x=sc(a),y=sc(b);return y[0]-x[0]||y[1]-x[1]||y[2]-x[2];})[0];}
+  const mac=fam(set)==='mac';
+  const M=smapModel(set),kb=smapBoard(P.kb||'auto');
+  const U=SMAP_SIZES[P.size]||SMAP_SIZES.M;
+  const hidden=new Set((P.hide||{})[set.file]||[]);
+  const isHidden=e=>hidden.has(e.sec)||(e.sub&&hidden.has(e.g));
+  // modifier combinations in this set, most shortcuts first
+  const combos=new Map();for(const e of M.list)combos.set(e.mods,(combos.get(e.mods)||0)+1);
+  const comboList=[...combos].sort((a,b)=>b[1]-a[1]||a[0]-b[0]);
+  // held modifiers (the engine's bits, as the practice keyboard compares
+  // them) pick the combination whose words they are
+  const heldE=typeof _heldKeys!=='undefined'&&_heldKeys.size?heldModBits(heldInputs()):0;
+  const heldNow=heldE?(comboList.find(([m])=>modsToEngine(m)===heldE)||[-1])[0]:null;
+  let bits=heldNow!=null?heldNow:((P.mods||{})[set.file]);
+  if(bits==null||!combos.has(bits)&&heldNow==null)bits=comboList.length?comboList[0][0]:0;
+  // what each key does at this combination; the rest of the set on it, for the tooltip
+  const at=new Map(),allOn=new Map();
+  for(const e of M.list){
+    (allOn.get(e.canon)||allOn.set(e.canon,[]).get(e.canon)).push(e);
+    if(e.mods===bits)(at.get(e.canon)||at.set(e.canon,[]).get(e.canon)).push(e);}
+  // the modifier keys to press, in the engine's bits (the OS modifier swap)
+  const eb=bits>0?modsToEngine(bits):0;
+  const modHeld=new Set([0xe0,0xe1,0xe2,0xe3,0xe4,0xe5,0xe6,0xe7].filter(u=>eb&MODUSAGE2BIT[u]));
+  const x0=Math.min(...kb.keys.map(k=>k.x)),y0=Math.min(...kb.keys.map(k=>k.y));
+  const boxes=kb.keys.map(k=>({x:k.x-x0,y:k.y-y0,w:k.w,h:k.h}));
+  const onBoard=new Set(kb.keys.map(k=>k.canon));
+  const missing=M.list.filter(e=>e.mods===bits&&!onBoard.has(e.canon));
+  // ---- the controls ----
+  const opt=(v,t,s)=>`<option value="${esc(v)}"${s?' selected':''}>${esc(t)}</option>`;
+  const auto=smapAutoKb();
+  const kbSel=opt('auto','Current keyboard ('+(auto?auto.name||auto.id:'none connected: US')+')',!P.kb||P.kb==='auto')
+    +smapKeyboards().map(d=>opt(d.id,d.name||d.id,P.kb===d.id)).join('')+opt('us','US keyboard',P.kb==='us');
+  const setSel=sets.map(s=>opt(s.file,(s.app||s.name||s.file)+' ('+(fam(s)==='mac'?'Mac':fam(s)==='win'?'Windows':s.os||'?')
+    +', '+Object.keys(s.shortcuts||{}).length+')',s===set)).join('');
+  const comboPills=comboList.map(([m,n])=>`<button class="txmini smapmod${m===bits?' on':''}" data-smm="${m}"
+      style="${m===bits?'background:var(--hi);color:#fff;':''}" title="${n} shortcut${n===1?'':'s'} with ${esc(smapModsName(m,mac))}">${esc(smapModsName(m,mac))} <span style="opacity:.7">${n}</span></button>`).join('');
+  // ---- the groups card ----
+  const cntAt=key=>M.list.filter(e=>e.mods===bits&&(e.g===key||e.sec===key&&!e.sub)).length;
+  const cntAll=key=>M.list.concat(M.off).filter(e=>e.g===key||e.sec===key&&!e.sub).length;
+  const sw=c=>`<span class="sw" style="background:${c};display:inline-block;width:.8rem;height:.8rem;border-radius:3px;vertical-align:-1px"></span>`;
+  const grpHTML=[...M.groups.values()].map(g=>{
+    const big=M.list.concat(M.off).filter(e=>e.sec===g.sec).length;
+    const sub=g.subs.map(s=>`<div class="smapsub" style="margin-left:1.3rem;display:flex;align-items:center;gap:.3rem;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:.25rem;cursor:pointer"><input type="checkbox" data-smh="${esc(s.key)}" ${hidden.has(s.key)||hidden.has(g.key)?'':'checked'} ${hidden.has(g.key)?'disabled':''}>
+        ${sw(s.col)} ${esc(s.name)}</label> <span class="muted">${cntAt(s.key)}/${cntAll(s.key)}</span>
+        <a class="mlink" data-sma="${esc(s.key)}" title="Click keys on the board to put the shortcut each shows into ${esc(s.name)}"
+          style="${_smapAssign===s.key?'font-weight:700;color:var(--hi)':''}">${_smapAssign===s.key?'✎ assigning — click keys; click here to stop':'✎ assign'}</a>
+        <a class="mlink" data-smren="${esc(s.key)}" title="Rename this subgroup">✏</a>
+        <a class="mlink" data-smdel="${esc(s.key)}" title="Remove this subgroup (its shortcuts go back to ${esc(g.name)})">✕</a></div>`).join('');
+    return `<div class="smapgrp" style="margin:.15rem 0;break-inside:avoid">
+      <div style="display:flex;align-items:center;gap:.3rem;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:.25rem;cursor:pointer;font-weight:600"><input type="checkbox" data-smh="${esc(g.key)}" ${hidden.has(g.key)?'':'checked'}>
+        ${sw(g.col)} ${esc(g.name)}</label> <span class="muted" title="with ${esc(smapModsName(bits,mac))} / in the set">${cntAt(g.key)}/${cntAll(g.key)}</span>
+        <a class="mlink" data-smnew="${esc(g.key)}" title="Make a subgroup of ${esc(g.name)}, then click keys to fill it">＋ subgroup</a>
+        ${big>=6?`<a class="mlink" data-smsug="${esc(g.key)}" title="Suggest subgroups (Navigation, Run, Files, Editor) from what each shortcut does; only for ones without a subgroup">✨ suggest</a>`:''}</div>${sub}</div>`;}).join('');
+  el.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;font-size:.8rem;margin-bottom:.35rem">
+      <label>Set <select id="smapset">${setSel}</select></label>
+      <label>Keyboard <select id="smapkb">${kbSel}</select></label>
+      <label>Size <select id="smapsize">${Object.keys(SMAP_SIZES).map(s=>opt(s,s,(P.size||'M')===s)).join('')}</select></label></div>
+    <div style="display:flex;flex-wrap:wrap;gap:.25rem;align-items:center;font-size:.76rem;margin-bottom:.4rem">
+      <span class="muted">Modifiers:</span>${comboPills}
+      <span class="muted">${heldNow===-1?'— nothing in this set with the modifiers you hold'
+        :heldNow!=null?'— following the keys you hold':'— or hold them down'}</span></div>
+    <div style="display:flex;align-items:flex-start;gap:.8rem;flex-wrap:wrap">
+      <div style="overflow-x:auto;max-width:100%"><div id="smapkbd" class="kabs"></div></div>
+      <div class="devcard" id="smapgroups" style="flex:1 1 19rem;font-size:.78rem;padding:.4rem .6rem">
+        <div style="display:flex;align-items:center;gap:.4rem;margin-bottom:.2rem">
+          <b>🗂 Groups</b>
+          <button id="smapall" class="txmini" title="Show every group">Select all</button>
+          <button id="smapnone" class="txmini" title="Hide every group">Deselect all</button></div>
+        <div style="columns:18rem;column-gap:1rem">${grpHTML||'<span class="muted">This set has no shortcuts.</span>'}</div>
+        <div class="muted" style="font-size:.72rem;margin-top:.3rem">Groups are the sections the set's descriptions start with. Subgroups are yours (⬆ Save to device keeps them) and take shades of their group's colour. n/m = with these modifiers / in the set.</div></div></div>
+    <div id="smapinfo" style="font-size:.76rem;margin-top:.3rem"></div>
+    <div class="muted" style="font-size:.74rem;margin-top:.2rem">${esc(set.app||set.name||set.file)} on <b>${esc(kb.name)}</b>${
+      missing.length?` · ${missing.length} with these modifiers not on this keyboard: ${missing.slice(0,8).map(e=>esc(e.k)).join(', ')}${missing.length>8?'…':''}`:''}${
+      M.off.length?` · <a class="mlink" id="smapoffa">${M.off.length} not a single key</a><span id="smapoff" style="display:none">: ${M.off.map(e=>esc(e.k+' — '+e.what)).join(' · ')}</span>`:''}</div>`;
+  // ---- the board ----
+  const div=$('smapkbd');
+  const W=Math.max(...boxes.map(b=>b.x+b.w)),H=Math.max(...boxes.map(b=>b.y+b.h));
+  div.style.width=(W*U+6)+'px';div.style.height=(H*U+12)+'px';
+  const pts=new Map();
+  kb.keys.forEach((k,i)=>{
+    const b=boxes[i],here=(at.get(k.canon)||[]).filter(e=>!isHidden(e)),top=here[0];
+    const g=top?M.colOf.get(top.g):null;
+    const el2=document.createElement('div');
+    el2.className='key smapkey'+(modHeld.has(k.canon)?' held':'')+(_smapSel===k.canon?' sel':'');
+    el2.dataset.smk=k.canon;
+    el2.style.cssText=`left:${b.x*U}px;top:${b.y*U}px;width:${b.w*U-4}px;height:${b.h*U-4}px;`
+      +(k.rot?`transform:rotate(${k.rot}deg);`:'')
+      +(g&&!modHeld.has(k.canon)?`background:color-mix(in srgb,${g.col} 30%,transparent);border:2px solid ${g.col};`:'');
+    el2.innerHTML=`<span class="smk">${esc(k.lab)}</span>`+(top?`<span class="smd">${esc(top.what)}</span>`:'')
+      +(here.length>1?`<sup style="position:absolute;right:2px;top:0;font-size:.5rem">${here.length}</sup>`:'');
+    const all=allOn.get(k.canon)||[];
+    el2.title=all.length?all.map(e=>`${e.k} — ${e.what} [${e.sub?e.sec+' › '+e.sub:e.sec}]`).join('\n'):k.lab;
+    if(top){const p=pts.get(top.g)||pts.set(top.g,[]).get(top.g);p.push(b);}
+    div.appendChild(el2);});
+  const tags=[];
+  for(const[key,p]of pts){const g=M.colOf.get(key);
+    tags.push({name:g.name,col:g.col,dash:g.dash,cl:tagClusters(p).slice(0,3)});}
+  drawTagPills(div,tags,boxes,U);
+  // ---- the key under the board ----
+  const info=()=>{const box=$('smapinfo');if(!box)return;
+    if(_smapSel==null){box.innerHTML='';return;}
+    const list=(allOn.get(_smapSel)||[]).slice().sort((a,b)=>(a.mods===bits?-1:0)-(b.mods===bits?-1:0)||a.mods-b.mods);
+    const kn=(kb.keys.find(k=>k.canon===_smapSel)||{}).lab||KEYS[_smapSel]||'';
+    if(!list.length){box.innerHTML=`<span class="muted">Nothing in this set on ${esc(kn)}.</span>`;return;}
+    box.innerHTML=`<b>${esc(kn)}</b> <span class="muted">· ${list.length} in ${esc(set.app||set.file)} · click the key again to close</span>`
+      +list.map(e=>{const subs=(M.groups.get(e.sec)||{subs:[]}).subs;
+        return `<div style="display:flex;gap:.5rem;align-items:center;border-top:1px solid var(--line);padding:.1rem 0">
+        <span style="font-family:ui-monospace,monospace;min-width:10rem">${esc(e.k)}</span>
+        <span style="flex:1">${esc(e.what)}</span>
+        <span class="muted">${esc(e.sec)} ›</span>
+        <select data-smset="${esc(e.k)}" title="Subgroup of ${esc(e.sec)}">${opt('','(none)',!e.sub)}${
+          subs.map(s=>opt(s.sub,s.sub,s.sub===e.sub)).join('')}${opt('\u0002','＋ new…',false)}</select></div>`;}).join('');
+    box.querySelectorAll('[data-smset]').forEach(s=>s.onchange=()=>{
+      let v=s.value;
+      if(v==='\u0002'){v=(prompt('New subgroup of '+smapSection((set.shortcuts||{})[s.dataset.smset])+':','')||'').trim();
+        if(!v){s.value=smapSubs(set.file)[s.dataset.smset]||'';return;}}
+      smapSetSub(set.file,s.dataset.smset,v);});};
+  info();
+  // ---- wiring ----
+  const save=fn=>{const p=smapPrefs();fn(p);smapSavePrefs(p);renderShortcutMap();};
+  $('smapset').onchange=e=>{_smapSel=null;_smapAssign=null;save(p=>{p.file=e.target.value;});};
+  $('smapkb').onchange=e=>save(p=>{p.kb=e.target.value;});
+  $('smapsize').onchange=e=>save(p=>{p.size=e.target.value;});
+  el.querySelectorAll('[data-smm]').forEach(b=>b.onclick=()=>save(p=>{
+    p.mods=p.mods||{};p.mods[set.file]=+b.dataset.smm;}));
+  const setHide=(keys,hide)=>save(p=>{p.hide=p.hide||{};
+    const h=new Set(p.hide[set.file]||[]);keys.forEach(k=>hide?h.add(k):h.delete(k));p.hide[set.file]=[...h];});
+  el.querySelectorAll('[data-smh]').forEach(cb=>cb.onchange=()=>setHide([cb.dataset.smh],!cb.checked));
+  const allKeys=[...M.colOf.keys()];
+  $('smapall').onclick=()=>setHide(allKeys,false);
+  $('smapnone').onclick=()=>setHide(allKeys,true);
+  const offa=$('smapoffa');if(offa)offa.onclick=()=>{const s=$('smapoff');s.style.display=s.style.display?'':'none';};
+  el.querySelectorAll('[data-sma]').forEach(a=>a.onclick=()=>{
+    _smapAssign=_smapAssign===a.dataset.sma?null:a.dataset.sma;renderShortcutMap();});
+  el.querySelectorAll('[data-smnew]').forEach(a=>a.onclick=()=>{
+    const sec=a.dataset.smnew,v=(prompt('Name of the new subgroup of '+sec+':','')||'').trim();
+    if(!v)return;
+    const pk=set.file+'\u0001'+sec;_smapPending[pk]=[...new Set((_smapPending[pk]||[]).concat(v))];
+    _smapAssign=smapGKey(sec,v);renderShortcutMap();
+    toast('click keys on the board to put their shortcuts into “'+v+'”');});
+  el.querySelectorAll('[data-smren]').forEach(a=>a.onclick=()=>{
+    const [sec,old]=a.dataset.smren.split('\u0001'),v=(prompt('Rename subgroup “'+old+'” to:',old)||'').trim();
+    if(!v||v===old)return;
+    const pk=set.file+'\u0001'+sec;
+    if(_smapPending[pk])_smapPending[pk]=_smapPending[pk].map(x=>x===old?v:x);
+    smapRewrite(set,e=>e.sec===sec&&e.sub===old,v);});
+  el.querySelectorAll('[data-smdel]').forEach(a=>a.onclick=()=>{
+    const [sec,old]=a.dataset.smdel.split('\u0001');
+    const n=M.list.concat(M.off).filter(e=>e.sec===sec&&e.sub===old).length;
+    if(n&&!confirm('Remove subgroup “'+old+'”? Its '+n+' shortcut'+(n===1?'':'s')+' go back to '+sec+'.'))return;
+    const pk=set.file+'\u0001'+sec;
+    if(_smapPending[pk])_smapPending[pk]=_smapPending[pk].filter(x=>x!==old);
+    if(_smapAssign===a.dataset.smdel)_smapAssign=null;
+    smapRewrite(set,e=>e.sec===sec&&e.sub===old,'');});
+  el.querySelectorAll('[data-smsug]').forEach(a=>a.onclick=()=>{
+    const sec=a.dataset.smsug,todo=new Map();
+    for(const e of M.list.concat(M.off))if(e.sec===sec&&!e.sub){
+      const r=SMAP_SUGGEST.find(([,re])=>re.test(e.what));todo.set(e.k,sec==='Other'?r[0]:sec+' '+r[0]);}
+    if(!todo.size){toast('every shortcut in '+sec+' already has a subgroup');return;}
+    const per={};for(const v of todo.values())per[v]=(per[v]||0)+1;
+    if(!confirm('Put '+todo.size+' shortcuts of '+sec+' into subgroups?\n\n'
+      +Object.entries(per).map(([k,n])=>k+': '+n).join('\n')+'\n\nYou can rename, move or remove them afterwards.'))return;
+    smapRewrite(set,e=>todo.has(e.k),e=>todo.get(e.k));});
+  div.querySelectorAll('[data-smk]').forEach(k=>k.onclick=()=>{
+    const u=+k.dataset.smk;
+    if(_smapAssign){
+      const [sec,sub]=_smapAssign.split('\u0001');
+      const here=(at.get(u)||[]).filter(e=>e.sec===sec);
+      if(!here.length){toast('nothing of '+sec+' on this key with '+smapModsName(bits,mac),true);return;}
+      for(const e of here)smapSetSub(set.file,e.k,e.sub===sub?'':sub,true);
+      renderShortcutMap();
+      toast(here.map(e=>e.k).join(', ')+(here[0].sub===sub?' taken out of “':' → “')+sub+'” — ⬆ Save to device to keep it');
+      return;}
+    _smapSel=_smapSel===u?null:u;renderShortcutMap();});}
+// his click only: one shortcut's subgroup ('' = none)
+function smapSetSub(file,chord,sub,quiet){
+  const all=cfg.kbd_subgroups=cfg.kbd_subgroups||{},m=all[file]=all[file]||{};
+  if(sub)m[chord]=sub;else delete m[chord];
+  if(!Object.keys(m).length)delete all[file];
+  if(!Object.keys(all).length)delete cfg.kbd_subgroups;
+  profileTouched();
+  if(!quiet){renderShortcutMap();toast(chord+(sub?' → “'+sub+'”':' has no subgroup now')+' — ⬆ Save to device to keep it');}}
+// rename / remove / suggest: v is the new name ('' removes), or a function of the row
+function smapRewrite(set,pick,v){
+  let n=0;
+  const M=smapModel(set);
+  for(const e of M.list.concat(M.off))if(pick(e)){
+    smapSetSub(set.file,e.k,typeof v==='function'?v(e):v,true);n++;}
+  renderShortcutMap();
+  if(n)toast(n+' shortcut'+(n===1?'':'s')+' changed — ⬆ Save to device to keep it');}
 // vi: the "change" dialog -- every chosen shortcut, with its app and the
 // section its set gives it ("Source — …"), and its stage.
 /* 29.24.1 (2026-10-09): one focus (pkFocus) in three places: the top bar, the
@@ -22228,7 +22586,7 @@ function switchTab(t){
   if(t==='log'){renderChangelog();rmAuto();}
   // 21.0: Usage fetches on first open, not on connect -- statistics are the
   // least urgent thing on a 9 KB/s channel.
-  if(t==='usage'){ if(!usageData&&device)loadUsage(); renderUsage(); renderTrack(); renderTraining(); renderPracticeKbd(); }
+  if(t==='usage'){ if(!usageData&&device)loadUsage(); renderUsage(); renderTrack(); renderTraining(); renderPracticeKbd(); renderShortcutMap(); }
   // 24.5: renderPerf asks the Pi for nothing, so it needs no `device` guard --
   // the tab is readable with the engine disconnected, which is exactly when
   // someone is most likely to be wondering what is costing what.
@@ -22606,6 +22964,8 @@ function stageIsBackground(t){
     if(/^(BUTTON|A|INPUT|SELECT|TEXTAREA|LABEL|SUMMARY|OPTION)$/.test(n.tagName)||n.onclick||n.isContentEditable)return false;
     const c=getComputedStyle(n).cursor;if(c&&c!=='auto'&&c!=='default')return false;}
   return true;}
+// 31.12: the Shortcut map draws only while open
+$('smappane').addEventListener('toggle',()=>{if($('smappane').open)renderShortcutMap();});
 $('stage').onclick=e=>{if(!stageIsBackground(e.target))return;
   if(chordSel)clearChordSel();
   if(sel!=null)closeEditor();};
