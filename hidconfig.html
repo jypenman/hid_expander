@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.13</title>
+<title>HID Config 31.15</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2058,6 +2058,11 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.15',items:[
+   {t:'Floating window: 📋 Copy from Mac and 📶 Wi-Fi are their own section — drag, pin, or ⧉ open it in its own small window',k:'focuschip'},
+   {t:'Floating window: 📶 Wi-Fi shows “turning off…/on…” as soon as it is clicked',k:'focuschip'},
+   {t:'Focus on…: press or type a shortcut that no set lists and add it as a new one',k:'focuschip'},
+   {t:'Floating window: the HID Note box fills the width; the left icons land on their section even with a tall pinned one',k:'focuschip'}]},
  {v:'31.13',items:[
    {t:'Floating window: 📌 on top of every window, or a normal window other windows can cover (titled “Floating HID Config”)',k:'focuschip'},
    {t:'Floating window: in a short window the top-pinned section stays on top, then the bottom-pinned one, then the rest',k:'focuschip'},
@@ -10333,9 +10338,15 @@ function focusList(){
       for(const[r,x]of G){if(n++>=FP_MAX)break;html+=line(r,x,r.apps.filter(o=>o!==x));}}}
   else for(const r of rows){if(n++>=FP_MAX)break;
     const x=r.apps.find(o=>o.trained)||r.apps[0];html+=line(r,x,r.apps.filter(o=>o!==x));}
+  // 31.15 (2026-12-23): a shortcut in no set can be added too -- the one
+  // pressed, or a typed one that starts with a modifier ("Ctrl+Alt+K").
+  // Its ✎ note in the floating window says what it does.
+  const typed=_focusQ.trim(),nc=_focusChord||(/^(?:ctrl|control|alt|opt|option|shift|cmd|command|win|meta|super)\s*\+\s*\S/i.test(typed)?typed.replace(/\s*\+\s*/g,'+'):'');
+  const ncRow=nc&&!rows.some(r=>r.id===nc)?`<div data-fpick="${esc(nc)}" data-fpnew="1" style="padding:.3rem;border:1px dashed var(--line);border-radius:6px;margin:.2rem 0;cursor:pointer"
+      title="add ${esc(nc)} to focus and training even though no shortcut set lists it">＋ <b style="font-family:ui-monospace,monospace">${esc(nc)}</b> — add as a new shortcut <span class="muted">(in no set; ✎ note in the floating window says what it does)</span></div>`:'';
   const what=all?'shortcuts and remappings':'chosen for training';
   box.innerHTML=`<div class="muted" style="margin:.1rem 0 .2rem">${rows.length} ${what}${_focusChord?' for '+esc(_focusChord):q?' matching':''}${n>FP_MAX?` (first ${FP_MAX} rows)`:''}${all?' — picking one not chosen adds it to training':''}</div>`
-    +(rows.length?head+html:`<div class="muted">none${q?' match':''}${refData('corpus')?'':' — the shortcut sets have not loaded'}</div>`);}
+    +(rows.length?head+html+ncRow:ncRow+`<div class="muted">none${q?' match':''}${refData('corpus')?'':' — the shortcut sets have not loaded'}</div>`);}
 function pkChooseFocus(){focusPick();}
 // The floating window.
 let focusWin=null,focusUsed={};
@@ -10565,14 +10576,17 @@ function renderFocusFloat(flash){
         <button data-ff="pick" data-i="${i}" title="choose another in the main window">change…</button>
         <button data-ffnote="${esc(id)}" title="add or edit your own note on what this does (saved with the profile)">✎ note</button>
         <button data-ff="rm" data-i="${i}" title="remove from focus">✕</button></span></div>`;}).join(''))
-    +'<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap"><button data-ff="add" title="add a shortcut to focus on">＋ add</button>'
+    +'<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap"><button data-ff="add" title="add a shortcut to focus on">＋ add</button></div>'
+    +focusNextHTML(counts);
+  // 31.15 (2026-12-23): 📋 Copy from Mac and 📶 Wi-Fi are their own section,
+  // so they drag, pin and pop out like the others (they sat under Learning)
+  const macHTML='<div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">'
     +`<button data-ff="frommac" title="Copy the text sent  (Copy to Pi1) to this computer's clipboard${_ffMacPrev?' — starts: '+esc(_ffMacPrev):''}">📋${
       _ffMacPrev===null?'':` <span style="font-size:.72rem;opacity:.85">${_ffMacPrev?esc(_ffMacPrev):'(nothing sent)'}</span>`}</button>`
     +ffWifiHTML()
-    +`<span style="font-size:.72rem;opacity:.8">${esc(_ffMacMsg)}</span></div>`
-    +focusNextHTML(counts);
+    +`<span style="font-size:.72rem;opacity:.8">${esc(_ffMacMsg)}</span></div>`;
   // 30.36: sections, in the order he dragged them into (this browser).
-  const parts={note:ffNoteHTML(),sn:snoteHTML('ff'),focus:focusHTML,clip:ffClipHTML(),tx:ffTxHTML(),msg:ffMsgHTML()};
+  const parts={mac:macHTML,note:ffNoteHTML(),sn:snoteHTML('ff'),focus:focusHTML,clip:ffClipHTML(),tx:ffTxHTML(),msg:ffMsgHTML()};
   const row=ffLayout()==='row';
   const here=ffPinned(ffOrder()).filter(k=>!ffPop[k]||ffPop[k].closed);   // 31.4
   d.body.innerHTML=`<div style="display:flex;justify-content:flex-end;font-size:.7rem;opacity:.75">
@@ -10598,7 +10612,7 @@ function renderFocusFloat(flash){
 /* 30.36: the floating window in sections -- the HID Note box, the
    shortcuts being learned, and Copy & Paste slots kept in this browser only.
    ⠿ on a section's title drags it up or down (hc.ffsec). */
-const FF_SECS={note:'✎ HID Note',sn:'🗒 Special Notes',focus:'⌨ Learning',clip:'📋 Copy & Paste (this browser only)',tx:'✂ Text Transform',msg:'📣 Messages'};
+const FF_SECS={mac:'📶 Copy from Mac & Wi-Fi',note:'✎ HID Note',sn:'🗒 Special Notes',focus:'⌨ Learning',clip:'📋 Copy & Paste (this browser only)',tx:'✂ Text Transform',msg:'📣 Messages'};
 /* 31.7 (2026-12-22): things that slow the keyboard down, for the floating
    window's Messages section -- Pi1 not answering (the engine restarting during
    a push), the profile reloading after a save, a new engine version, Pi1's
@@ -10626,8 +10640,10 @@ function ffMsgHTML(){
 function ffOrder(){
   let o=[];try{o=JSON.parse(localStorage.getItem('hc.ffsec')||'[]');}catch(_){}
   o=o.filter(k=>FF_SECS[k]);
-  for(const k of ['note','sn','focus','clip','tx','msg'])if(!o.includes(k)){
-    if(k==='sn'){const i=o.indexOf('note');o.splice(i<0?0:i+1,0,k);}else o.push(k);}   // 31.4: Special Notes after the HID Note
+  for(const k of ['note','sn','focus','clip','tx','msg','mac'])if(!o.includes(k)){
+    if(k==='sn'){const i=o.indexOf('note');o.splice(i<0?0:i+1,0,k);}
+    else if(k==='mac'){const i=o.indexOf('focus');o.splice(i<0?o.length:i+1,0,k);}   // 31.15: where it sat, after Learning
+    else o.push(k);}   // 31.4: Special Notes after the HID Note
   if(!snoteClips().length)o=o.filter(k=>k!=='sn');
   return o;}
 /* 31.4: the floating window reopens at its last size (hc.ffsize), and
@@ -10662,7 +10678,9 @@ function ffSection(k,inner,row,popped){
   // 31.13 (2026-12-23): when the window is too short for both, the top pin
   // covers the bottom pin and both cover the rest (they shared z-index 2, so
   // the bottom pin, later in the page, painted over the top one)
-  const stick=pin&&!row?`position:sticky;${pin==='top'?'top:0;z-index:4':'bottom:0;z-index:3'};background:Canvas;padding:.15rem 0;`
+  // 31.15: at most 40% of the window each, scrolling inside, so a pin that
+  // grows (Learning with many keys) cannot cover what the icons jump to
+  const stick=pin&&!row?`position:sticky;${pin==='top'?'top:0;z-index:4':'bottom:0;z-index:3'};background:Canvas;padding:.15rem 0;max-height:40vh;overflow:auto;`
     :row?'':'position:relative;z-index:1;';
   return `<section class="ffsec" data-sec="${k}" style="margin-bottom:.4rem;${stick}${row?'flex:1 1 0;min-width:12rem':'width:100%'}">
     <div style="display:flex;gap:.3rem;align-items:center;font-size:.72rem;opacity:.75">
@@ -10907,7 +10925,9 @@ async function snoteAsk(c){
 /* 31.0 (2026-12-17): the HID Note box grows with its text, up to 60% of
    its window; a size dragged by hand wins until the window redraws. */
 function ffNoteGrow(t){
-  if(t)t.style.width='';                // 31.10: always the full width of its section
+  // 31.15: '100%', not '' -- '' removed the inline width:100% and the box
+  // fell back to its default 20 columns (31.10 meant to undo a dragged width)
+  if(t)t.style.width='100%';
   if(!t||t.dataset.sized)return;
   const H=(t.ownerDocument.defaultView||window).innerHeight||600;
   t.style.height='auto';
@@ -11012,7 +11032,12 @@ function ffBind(doc){
       if(p[k]===w)delete p[k];else p[k]=w;ffPinsSet(p);renderFocusFloat();return;}
     const go=e.target.closest('[data-ffgo]');
     if(go){e.preventDefault();const sec=doc.querySelector(`.ffsec[data-sec="${go.dataset.ffgo}"]`);   // 31.4
-      if(sec){sec.scrollIntoView({block:'start',inline:'start',behavior:'smooth'});
+      if(sec){
+        // 31.15: land below the top-pinned sections, which would cover it
+        const pins=ffPins(),k=go.dataset.ffgo;let topH=0;
+        if(!pins[k])doc.querySelectorAll('.ffsec').forEach(s=>{if(pins[s.dataset.sec]==='top')topH+=s.offsetHeight;});
+        sec.style.scrollMarginTop=topH?topH+4+'px':'';
+        sec.scrollIntoView({block:'start',inline:'start',behavior:'smooth'});
         try{sec.animate([{outline:'2px solid #2e8b57'},{outline:'2px solid transparent'}],{duration:700});}catch(_){}}return;}
     if(e.target.closest('[data-fffit]')){e.preventDefault();ffFit(doc.defaultView);return;}   // 31.4
     if(e.target.closest('[data-fflay]')){e.preventDefault();
@@ -21677,6 +21702,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 // 31.3.3: Pi1's Wi-Fi off for a set time. Pi1 owns the clock (a monotonic
 // timer there); the page only counts down from the seconds it was told.
 let wifi = null, wifiAt = 0, wifiTick = null;
+// 31.15 (2026-12-23): an on/off asked for and not yet answered, shown at once
+// on both buttons; {to:'on'|'off', at}. Pi1 answers once the change is made.
+let wifiBusy = null;
+const WIFI_BUSY_MS = 90000;
+function wifiBusyNow(){ return wifiBusy && Date.now() - wifiBusy.at < WIFI_BUSY_MS ? wifiBusy : null; }
 function wifiDur(s){
   const m = Math.ceil(s / 60), hh = Math.floor(m / 60);
   return hh ? hh + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
@@ -21688,6 +21718,8 @@ function wifiRender(){
   $('wifioffrow').style.display = wifi && !off ? 'flex' : 'none';
   if(wifiTick && !off){ clearInterval(wifiTick); wifiTick = null; }
   if(!wifi){ st.textContent = device ? 'Asking Pi1…' : 'Connect to see Pi1\'s Wi-Fi.'; return; }
+  const busy = wifiBusyNow();
+  if(busy){ st.innerHTML = '⏳ Turning Wi-Fi <b>' + busy.to + '</b>…'; return; }
   if(off){
     const left = Math.max(0, wifi.left_s - (Date.now() - wifiAt) / 1000);
     const at = new Date(wifiAt + wifi.left_s * 1000);
@@ -21702,7 +21734,8 @@ function wifiRender(){
     + (wifi.signal != null ? ' (signal ' + wifi.signal + '%)' : '') : ', not connected to a network') + '.';
 }
 function wifiResult(text){
-  if(text.startsWith('WIFI ERROR')){ toast(text.slice(11), true); return; }
+  wifiBusy = null;
+  if(text.startsWith('WIFI ERROR')){ toast(text.slice(11), true); wifiRender(); renderFocusFloat(); return; }
   const was = wifi && wifi.state;
   try{ wifi = JSON.parse(text.slice(text.indexOf('\n') + 1)); wifiAt = Date.now(); }
   catch(e){ toast('Wi-Fi status unreadable: ' + e.message, true); return; }
@@ -21713,6 +21746,13 @@ function wifiResult(text){
 }
 function wifiAsk(arg){
   if(!device){ toast('connect first', true); return; }
+  const to = (arg || '').split(' ')[0];
+  if(to === 'on' || to === 'off'){
+    wifiBusy = {to, at: Date.now()};
+    toast(to === 'off' ? 'turning Pi1\'s Wi-Fi off…' : 'turning Pi1\'s Wi-Fi on…');
+    wifiRender(); renderFocusFloat();
+    setTimeout(() => { wifiRender(); renderFocusFloat(); }, WIFI_BUSY_MS + 50);   // no answer: stop saying so
+  }
   pfCmd('wifi' + (arg ? ' ' + arg : ''));
 }
 function wifiInit(){
@@ -21757,6 +21797,9 @@ function ffWifiMinsHTML(){
 function ffWifiHTML(){
   if(!device) return '';
   if(!wifi) return '<button data-ff="wifi" title="Pi1\'s Wi-Fi: ask Pi1">📶 …</button>';
+  const busy = wifiBusyNow();
+  if(busy) return '<button data-ff="wifi" disabled title="asked Pi1 to turn its Wi-Fi ' + busy.to
+    + '; waiting for it to say it has">📶 ⏳ turning ' + busy.to + '…</button>';
   if(wifi.state === 'off'){
     const left = Math.max(0, wifi.left_s - (Date.now() - wifiAt) / 1000);
     return '<button data-ff="wifi" title="Pi1\'s Wi-Fi is off — click to turn it back on now">📶 off'
