@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.12</title>
+<title>HID Config 31.13</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2058,6 +2058,10 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.13',items:[
+   {t:'Floating window: 📌 on top of every window, or a normal window other windows can cover (titled “Floating HID Config”)',k:'focuschip'},
+   {t:'Floating window: in a short window the top-pinned section stays on top, then the bottom-pinned one, then the rest',k:'focuschip'},
+   {t:'Wireframes: drag ⠿ on a card’s title to put them in your own order (kept in this browser)',k:'devcards'}]},
  {v:'31.12',items:[
    {t:'Usage: 🗺 Shortcut map — a shortcut set drawn on a keyboard, one modifier combination at a time (or the ones you hold), each key saying what it does',k:'smappane'},
    {t:'Shortcut map: coloured by group with tags and lines as on the wireframes; checkboxes show and hide each group',k:'smappane'},
@@ -5224,11 +5228,54 @@ function devIsConnected(d){
   if(nodes.some(n=>n.device===d.id))return true;
   if(!lastEng&&!d.mac)return true;          // not connected yet: don't hide things
   return false;}
+/* 31.13 (2026-12-23): wireframes in the order he dragged them into (⠿ on a
+   card's title), kept in this browser (hc.wforder) like the floating
+   window's sections. A device not in the list keeps its place after them. */
+function wfOrder(){try{const o=JSON.parse(localStorage.getItem('hc.wforder')||'[]');return Array.isArray(o)?o:[];}catch(_){return [];}}
+function wfSorted(devs){const o=wfOrder();if(!o.length)return devs;
+  const at=id=>{const i=o.indexOf(id);return i<0?o.length:i;};
+  return devs.map((d,i)=>[d,i]).sort((a,b)=>at(a[0].id)-at(b[0].id)||a[1]-b[1]).map(x=>x[0]);}
+// id goes before beforeId (null: last)
+function wfMove(id,beforeId){
+  const ids=wfSorted(allDevices()).map(d=>d.id).filter(x=>x!==id);
+  const i=beforeId?ids.indexOf(beforeId):-1;ids.splice(i<0?ids.length:i,0,id);
+  try{localStorage.setItem('hc.wforder',JSON.stringify(ids));}catch(_){}
+  renderStage();}
+function bindWfDrag(grip){
+  grip.onpointerdown=e=>{
+    if(e.button)return;e.preventDefault();
+    const me=grip.closest('.devcard');if(!me)return;
+    try{grip.setPointerCapture(e.pointerId);}catch(_){}
+    me.style.opacity='.5';grip.style.cursor='grabbing';
+    let tgt=null,before=true;
+    const clear=()=>{if(tgt)tgt.style.boxShadow='';};
+    const aim=ev=>{
+      const el=document.elementFromPoint(ev.clientX,ev.clientY);
+      const c=el&&el.closest('.devcard[data-dev]');
+      clear();tgt=c&&c!==me?c:null;if(!tgt)return;
+      // dropped on a card, it takes that card's place: above it when moving
+      // up, below it when moving down (a tall card's top half can be under
+      // the sticky header, so which half is not asked)
+      const ord=wfSorted(allDevices()).map(d=>d.id);
+      before=ord.indexOf(me.dataset.dev)>ord.indexOf(tgt.dataset.dev);
+      tgt.style.boxShadow=`0 ${before?'-3px':'3px'} 0 0 var(--hi)`;};
+    grip.onpointermove=aim;
+    grip.onpointerup=grip.onpointercancel=ev=>{
+      grip.onpointermove=grip.onpointerup=grip.onpointercancel=null;
+      if(ev.type==='pointerup'){try{grip.releasePointerCapture(ev.pointerId);}catch(_){}aim(ev);}   // a fast drag may send no move
+      me.style.opacity='';grip.style.cursor='grab';clear();
+      if(!tgt||ev.type==='pointercancel')return;
+      let nxt=null;
+      if(before)nxt=tgt.dataset.dev;
+      else{const ids=wfSorted(allDevices()).map(d=>d.id).filter(x=>x!==me.dataset.dev);
+        nxt=ids[ids.indexOf(tgt.dataset.dev)+1]||null;}
+      wfMove(me.dataset.dev,nxt);};};}
 function renderStage(){
   const c=$('devcards');if(!c)return;c.innerHTML='';
   const cOff=$('devcardsoff');if(cOff)cOff.innerHTML='';
-  const devs=allDevices();
-  lastOrder=devs.map(d=>d.id).join(',');
+  const devs0=allDevices();
+  lastOrder=devs0.map(d=>d.id).join(',');
+  const devs=wfSorted(devs0);                              // 31.13
   for(const d of devs){
     if(d.kind==='port2kbd')continue;
     const editing=editDev===d.id;
@@ -5236,6 +5283,8 @@ function renderStage(){
     const card=document.createElement('div');
     card.className='devcard';card.dataset.dev=d.id;
     card.innerHTML=`<div class="devhead">
+      <span class="wfgrip" data-dev="${esc(d.id)}" title="drag to move this wireframe up or down (kept in this browser)"
+        style="cursor:grab;user-select:none;touch-action:none;opacity:.55;align-self:center">⠿</span>
       <h2>${esc(d.name)}</h2>
       ${editing?`<select class="wfpick" data-wf="${d.id}" title="wireframe style for this device">
         <option value="ansi" ${(d.wireframe||'ansi')==='ansi'?'selected':''}>ANSI</option>
@@ -5280,6 +5329,7 @@ function renderStage(){
   // connected" card did nothing -- a device could not be set up until it
   // was plugged in, and one folded into another could never be opened.
   const both=sel=>[...c.querySelectorAll(sel),...(cOff?cOff.querySelectorAll(sel):[])];
+  both('.wfgrip').forEach(g=>bindWfDrag(g));                  // 31.13
   both('.editbtn').forEach(b=>b.onclick=()=>toggleEdit(b.dataset.ed));
   both('.cancelbtn').forEach(b=>b.onclick=()=>cancelEdit());
   both('.wfpick').forEach(s=>s.onchange=()=>{
@@ -10390,7 +10440,7 @@ async function focusFloat(){
   // request can spend the click's permission to open a window, so the popup
   // may then be blocked too -- the toast below says to allow pop-ups.
   let why='';
-  if(window.documentPictureInPicture){
+  if(window.documentPictureInPicture&&ffOnTop()){
     // 31.4: at the size it had when last closed (the browser places a
     // picture-in-picture window itself -- it reopens where it was dragged)
     const sz=ffSize();
@@ -10402,19 +10452,50 @@ async function focusFloat(){
     try{focusWin=window.open('','hidfocus',ffPosFeat('main')||`popup,width=${sz.w},height=${sz.h},left=${L},top=${T}`);}catch(e){focusWin=null;}
     try{const p=ffPosFor('main');if(focusWin&&p){focusWin.moveTo(p.left,p.top);focusWin.resizeTo(p.width,p.height);}}catch(_){}   // 31.8
     if(focusWin)focusWin._ffPopup=true;
-    if(focusWin&&why)toast('floating window opened as a normal window (stays on top only in Edge/Chrome 116+: '+why+')');}
+    if(focusWin&&why&&ffOnTop())toast('floating window opened as a normal window (stays on top only in Edge/Chrome 116+: '+why+')');}
   if(!focusWin){toast('the browser would not open a window — allow pop-ups for this page',true);return;}
-  focusWin.document.title='Focus';
-  focusWin.addEventListener('pagehide',()=>{ffSizeKeep(focusWin);focusWin=null;ffPopCloseAll();renderFocusChip();});
+  // 31.13: the browser shows this title on a normal window; an always-on-top
+  // one shows the page's address instead, whatever the title says
+  focusWin.document.title='Floating HID Config';
+  const me=focusWin;
+  me.addEventListener('pagehide',()=>{ffSizeKeep(me);
+    if(focusWin===me){focusWin=null;ffPopCloseAll();}            // not when 📌 swapped it
+    renderFocusChip();});
   ffWinBind(focusWin);
   focusNeedsCorpus();
   renderFocusFloat();renderFocusChip();focusMacPeek();
   if(device&&!wifi)wifiAsk('');}                                          // 31.3.3
+/* 31.13 (2026-12-23): 📌 on top or not. On top is a picture-in-picture
+   window (Edge/Chrome 116+), which floats above everything but whose title
+   bar the browser fixes: the page's address, its own height. Not on top is
+   a normal window, which others can cover and which carries the title. The
+   choice is this browser's; switching opens the other kind, then closes
+   this one. */
+function ffOnTop(){try{return localStorage.getItem('hc.ffontop')!=='0';}catch(_){return true;}}
+let _ffSwitching=false;
+async function ffOnTopToggle(){
+  if(_ffSwitching)return;_ffSwitching=true;
+  try{await _ffOnTopToggle();}finally{_ffSwitching=false;}}
+async function _ffOnTopToggle(){
+  const want=!ffOnTop(),old=focusWin;
+  try{localStorage.setItem('hc.ffontop',want?'1':'0');}catch(_){}
+  focusWin=null;
+  await focusFloat();
+  if(focusWin&&focusWin!==old){try{if(old&&!old.closed)old.close();}catch(_){}
+    toast(want?'floating window: on top of other windows':'floating window: other windows can cover it');return;}
+  // the browser refused (a normal window cannot ask for on-top): keep the old one
+  // the choice stays, so the next ⧉ opens the kind he asked for
+  focusWin=old;
+  toast('the browser would not switch it from here — close the floating window and open it again with ⧉ (📌 is now '+(want?'on':'off')+')',true);
+  renderFocusFloat();}
 // 30.36: the listeners a floating window needs -- the main one, and any
 // section popped out into its own window.
 function ffWinBind(win){
+  if(win._ffBound)return;win._ffBound=1;            // 31.13: once per window
   win.document.addEventListener('click',e=>{const p=e.target.closest&&e.target.closest('[data-ffpos]');   // 31.8
     if(p){e.preventDefault();const[k,how]=p.dataset.ffpos.split(':');ffPosSave(k,how,win);return;}});
+  win.document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-ffontop]');   // 31.13
+    if(t){e.preventDefault();ffOnTopToggle();}});
   win.document.addEventListener('click',e=>{const b=e.target.closest('[data-ff]');if(!b)return;
     const i=+b.dataset.i;
     if(b.dataset.ff==='rm')focusRemove(i);
@@ -10495,6 +10576,9 @@ function renderFocusFloat(flash){
   const row=ffLayout()==='row';
   const here=ffPinned(ffOrder()).filter(k=>!ffPop[k]||ffPop[k].closed);   // 31.4
   d.body.innerHTML=`<div style="display:flex;justify-content:flex-end;font-size:.7rem;opacity:.75">
+      ${window.documentPictureInPicture?`<a href="#" data-ffontop="1" style="color:inherit;margin-right:.6rem;${focusWin._ffPopup?'opacity:.6':'font-weight:600'}"
+        title="${focusWin._ffPopup?'Other windows can cover this one. Click: keep it on top of every window (the browser then shows the page address as its title)'
+          :'On top of every window. Click: let other windows cover it (it becomes a normal window titled Floating HID Config)'}">📌 ${focusWin._ffPopup?'not on top':'on top'}</a>`:''}
       ${focusWin._ffPopup?ffPosLinks('main','margin-right:.6rem;'):''}<a href="#" data-fffit="1" title="shrink or grow the window to fit what it holds" style="color:inherit;margin-right:.6rem">⤡ fit</a>
       <a href="#" data-fflay="1" title="sections ${row?'stacked (up/down)':'side by side (left/right)'}" style="color:inherit">${row?'⇅ stack':'⇄ side by side'}</a></div>
     <div style="display:flex;gap:.4rem;align-items:flex-start">
@@ -10575,7 +10659,11 @@ function ffPinned(order){const p=ffPins();
 function ffSection(k,inner,row,popped){
   const pin=popped?null:ffPins()[k];
   const pinA=(w,ch,t)=>`<a href="#" data-ffpin="${k}:${w}" title="${pin===w?'unpin':t}" style="color:inherit;text-decoration:none;${pin===w?'opacity:1;font-weight:700':'opacity:.55'}">${ch}</a>`;
-  const stick=pin&&!row?`position:sticky;${pin==='top'?'top:0':'bottom:0'};z-index:2;background:Canvas;padding:.15rem 0;`:'';
+  // 31.13 (2026-12-23): when the window is too short for both, the top pin
+  // covers the bottom pin and both cover the rest (they shared z-index 2, so
+  // the bottom pin, later in the page, painted over the top one)
+  const stick=pin&&!row?`position:sticky;${pin==='top'?'top:0;z-index:4':'bottom:0;z-index:3'};background:Canvas;padding:.15rem 0;`
+    :row?'':'position:relative;z-index:1;';
   return `<section class="ffsec" data-sec="${k}" style="margin-bottom:.4rem;${stick}${row?'flex:1 1 0;min-width:12rem':'width:100%'}">
     <div style="display:flex;gap:.3rem;align-items:center;font-size:.72rem;opacity:.75">
       ${popped?'':`<span class="fsgrip" data-sec="${k}" title="drag to move this section" style="cursor:grab;user-select:none;touch-action:none">⠿</span>`}${FF_SECS[k]}
