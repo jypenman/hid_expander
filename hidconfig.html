@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.10.1</title>
+<title>HID Config 31.11</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2045,6 +2045,11 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.11',items:[
+   {t:'A page left open can no longer save an older profile over a newer one: the Pi refuses it and says why',k:'write'},
+   {t:'Focus on…: press the shortcut you think it is, or type a name — it searches every shortcut',k:'focuschip'},
+   {t:'Focus on… also finds your own remappings (e.g. E9 2 + Scroll up → Paste Link) to learn them',k:'focuschip'},
+   {t:'Learning cards show “—/wk” until usage is read, instead of a 0 that looked real',k:'focuschip'}]},
  {v:'31.10.1',items:[
    {t:'🤖 ask works with the page opened as a file (through a relay on this Mac)',k:'snotepage'}]},
  {v:'31.10',items:[
@@ -3202,7 +3207,7 @@ function onReport(e){
   else if(t===ACK&&_ackWait){                                      // 30.18
     const w=_ackWait;_ackWait=null;_lastOp=null;
     if(--_putPending<=0)saveDone();
-    toast('✓ saved');w.res();}
+    toast('✓ saved');w.res(d);}
   else if(t===ERR&&_ackWait){
     const w=_ackWait;_ackWait=null;_lastOp=null;
     if(_putPending)saveDone('not saved');
@@ -3352,7 +3357,25 @@ function putFileAck(fid,obj){
   const p=_putChain.then(run,run);
   _putChain=p.catch(()=>{});
   return p;}
+/* 31.11: a profile save names the profile it was based on (_base, the
+   hash of the last read or the last save's ACK), and the Pi refuses it if
+   its copy has changed since -- a page left open cannot put back an older
+   profile. So each profile save waits for its ACK, which carries the new
+   hash, before the next one goes out. */
+const CFG_STALE_MSG={
+  'stale: changed':'Not saved: the profile on the Pi changed after this page read it (another tab, a restore, or a change made on the Pi). Saving would have undone that. 💾 Download profile keeps your version; then ⬇ Read device and make the edit again.',
+  'stale: no base':'Not saved: this page has no record of which profile it read. Press ⬇ Read device, then save again.'};
 function putFile(fid,obj){
+  if(fid===0){
+    const p=putFileAck(0,obj).then(d=>{
+      const dg=d&&d.slice(1,9);
+      if(dg&&dg.length===8&&dg.some(b=>b!==0))cfgHash[0]=dg;
+      return d;},
+      e=>{const m=CFG_STALE_MSG[e.message];
+        if(m){toast('✗ '+m,true,'save');try{log('save refused: '+e.message,'er','log');}catch(_){}}
+        throw m?new Error(m):e;});
+    p.catch(()=>{});       // fire-and-forget callers: the toast is the report
+    return p;}
   const run=()=>_putFileNow(fid,obj);
   const p=_putChain.then(run,run);
   _putChain=p.catch(()=>{});
@@ -3376,6 +3399,9 @@ function saveDone(err){
 async function _putFileNow(fid,obj){
   _lastOp='put';
   _putPending++;saveBusy();                                       // 29.9
+  // 31.11: read cfgHash here, when this save's turn comes, not when queued
+  if(fid===0&&obj&&typeof obj==='object'&&!Array.isArray(obj)&&cfgHash[0])
+    obj=Object.assign({},obj,{_base:[...cfgHash[0]].map(b=>b.toString(16).padStart(2,'0')).join('')});
   const data=new TextEncoder().encode(JSON.stringify(obj));
   await send([PUT_BEGIN,data.length&255,(data.length>>8)&255,(data.length>>16)&255,(data.length>>24)&255,fid]);
   let seq=0;
@@ -3584,6 +3610,7 @@ function pfResult(text){
     _usageWait=false;
     try{ usageData=unpackUsage(JSON.parse(text.slice(text.indexOf('\n')+1)));liveUsageRebase();
          renderUsage(); renderTrack(); renderTraining();
+         try{renderFocusChip();renderFocusFloat();}catch(_){}            // 31.11: rates were '—'
          if(typeof renderOptChars==='function') renderOptChars();   // 28.3
                                                                     // : co
                                                                     // llis
@@ -9510,6 +9537,9 @@ function pkPiStage(pi){
 // "unused" to "learning" at once, instead of after the next usage read.
 function pkStage(id,counts){
   const st=_pkStage0(id,counts);
+  // 31.11: usage statistics are read on demand (the Usage tab), never on
+  // Connect; until then a rate of 0 would be a guess shown as a fact
+  if(!usageData)return Object.assign({},st,{per:'—',s:'usage not read yet (open the Usage tab)',nousage:true});
   if(st.s==='unused'){const c=counts&&counts.get(_chordNorm(id));
     if(c&&c.live>0)return Object.assign({},st,{s:'learning',live:c.live});}
   return st;}
@@ -9527,7 +9557,7 @@ function _pkStage0(id,counts){
   if(!per)return {s:'unused',r:0,per,t};
   const r=per/t;return {s:r>=0.7?'learned':'learning',r,per,t};}
 function pkStageBg(st){
-  return st.s==='unused'?'rgba(128,128,128,.25)':st.s==='learned'?'rgba(134,239,172,.35)'
+  return st.s==='unused'||st.nousage?'rgba(128,128,128,.25)':st.s==='learned'?'rgba(134,239,172,.35)'
     :`rgba(34,197,94,${(0.35+0.5*Math.min(1,st.r/0.7)).toFixed(2)})`;}
 /* 29.23 (2026-10-08): the keyboard drawn is the most recently used
    (status.last_key_by_device) that has every key needed, judged by what each
@@ -9670,8 +9700,9 @@ function focusInfo(id,counts){
   const sec=d&&/^([^—]{1,40})\s—\s/.exec(d.text);
   // 30.34: no set has it -- the Pi's usage description, if any
   const ud=!d&&typeof usageData!=='undefined'&&usageData&&(usageData.describe||{})[id];
-  return {id,app:(d&&d.app)||'',sec:sec?sec[1]:'',st,
-    text:d?d.text.replace(/^[^—]{1,40}—\s*/,''):ud?String(ud):'',trained:((cfg&&cfg.kbd_train)||[]).includes(id),
+  const rm=!d&&!ud&&/ \+ |^(?:Scroll|MB|Left \(|Right \(|Back|FWD)/.test(id)?remapDesc(id):null;   // 31.11
+  return {id,app:(d&&d.app)||(rm?rm.app:''),sec:sec?sec[1]:'',st,
+    text:d?d.text.replace(/^[^—]{1,40}—\s*/,''):ud?String(ud):rm?rm.text:'',trained:((cfg&&cfg.kbd_train)||[]).includes(id),
     // 30.36: his own note on it (the Usage tab's "Does what"), editable from
     // the floating window
     note:((cfg&&cfg.usage_notes)||{})[id]||''};}
@@ -9738,7 +9769,7 @@ function focusPick(where){
     dlg.style.cssText='position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.3);display:flex;align-items:flex-start;justify-content:center;padding-top:8vh';
     dlg.innerHTML=`<div class="panel" style="background:var(--bg);width:min(52rem,96vw);max-height:84vh;display:flex;flex-direction:column;padding:.6rem .7rem">
       <div class="bar" style="margin:0 0 .3rem"><b>Focus on…</b>
-        <input type="search" id="focusq" placeholder="search any shortcut, app or what it does" style="flex:1" autocomplete="off">
+        <input type="search" id="focusq" placeholder="type a name or what it does — or press the shortcut you think it is" style="flex:1" autocomplete="off">
         <button data-fd="close" title="Close (Esc)">✕</button></div>
       <div class="bar" style="margin:0 0 .3rem;gap:.6rem;font-size:.78rem">
         <span class="muted">Sort:</span>
@@ -9757,13 +9788,22 @@ function focusPick(where){
         focusSet(a.dataset.fpick,_fpWhere,a.dataset.ffile);if(_fpWhere==='add')focusList();}});
     dlg.addEventListener('keydown',e=>{if(e.key==='Escape')dlg.style.display='none';
       if(e.key==='Enter'){const a=dlg.querySelector('[data-fpick]');if(a){dlg.style.display='none';focusSet(a.dataset.fpick,_fpWhere,a.dataset.ffile);}}});
-    dlg.querySelector('#focusq').addEventListener('input',e=>{_focusQ=e.target.value;focusList();});
+    dlg.querySelector('#focusq').addEventListener('input',e=>{_focusChord=null;_focusQ=e.target.value;focusList();});
+    // 31.11: a key pressed with Ctrl, Alt or Cmd/Win is a shortcut to look
+    // up, not text: the box shows it and the list matches it, live
+    dlg.querySelector('#focusq').addEventListener('keydown',e=>{
+      const c=chordFromEvent(e);
+      if(!c){if(_focusChord&&(e.key.length===1||e.key==='Backspace')){
+          e.target.value='';_focusChord=null;_focusQ='';if(e.key==='Backspace'){e.preventDefault();focusList();}}
+        return;}
+      e.preventDefault();e.stopPropagation();
+      _focusChord=c;_focusQ='';e.target.value=c;focusList();});
     dlg.querySelector('#focusall').addEventListener('change',e=>{_fpAll=e.target.checked;focusList();});}
   _fpAll=false;dlg.querySelector('#focusall').checked=false;     // 30.34: off on every open
   if(!refData('corpus')&&device&&!_corpusAsked)loadCorpus();
   dlg.style.display='flex';
   dlg.querySelector('b').textContent=where==='add'?'Add to focus — click several, Esc when done':'Focus on…';
-  const q=dlg.querySelector('#focusq');q.value=_focusQ;focusList();
+  const q=dlg.querySelector('#focusq');_focusChord=null;q.value=_focusQ;focusList();
   setTimeout(()=>{q.focus();q.select();},0);}
 /* 30.34: the picker's list. Shortcuts of the active OS's sets, each with
    A, the apps it applies to, and B, what it does in each. "By app" groups
@@ -9771,6 +9811,61 @@ function focusPick(where){
    names the OTHER apps; "most used" is one row per shortcut, by his usage.
    Only those chosen for training unless "Show unselected shortcuts" is
    ticked. Picking a row passes its set, so a new one is trained there. */
+/* 31.11: a KeyboardEvent as a chord id ("Ctrl+Shift+E"), or null when no
+   Ctrl/Alt/Cmd is held or only a modifier is down. Keys by e.code, so
+   Option+E on a Mac is E, not the dead key it types. */
+let _focusChord=null;
+const KEY_CODE_NAME={Minus:'-',Equal:'=',BracketLeft:'[',BracketRight:']',Backslash:'\\',
+  Semicolon:';',Quote:"'",Comma:',',Period:'.',Slash:'/',Backquote:'`',Space:'Space',
+  Enter:'Enter',NumpadEnter:'Enter',Tab:'Tab',Backspace:'Backspace',Delete:'Delete',Escape:'Esc',
+  ArrowLeft:'Left',ArrowRight:'Right',ArrowUp:'Up',ArrowDown:'Down',Home:'Home',End:'End',
+  PageUp:'PageUp',PageDown:'PageDown',Insert:'Insert'};
+function chordFromEvent(e){
+  if(!(e.ctrlKey||e.altKey||e.metaKey))return null;
+  if(/^(Control|Alt|Shift|Meta|OS|AltGraph|Hyper|Super)$/.test(e.key))return null;
+  const c=e.code||'';
+  let k=(/^Key([A-Z])$/.exec(c)||/^(?:Digit|Numpad)(\d)$/.exec(c)||[])[1]
+    ||(/^F\d{1,2}$/.test(c)?c:KEY_CODE_NAME[c]);
+  if(!k)k=e.key&&e.key.length===1?e.key.toUpperCase():e.key;
+  if(!k)return null;
+  const m=[];if(e.ctrlKey)m.push('Ctrl');if(e.altKey)m.push('Alt');if(e.shiftKey)m.push('Shift');
+  if(e.metaKey)m.push(/Mac/i.test(navigator.platform||'')?'Cmd':'Win');
+  return m.concat(k).join('+');}
+// The spellings the shortcut sets use for the same key
+const KEY_ALT_NAMES={',':['comma'],';':['semicolon'],'`':['grave'],esc:['escape'],
+  enter:['return'],space:['spacebar']};
+function chordNorms(c){const n=_chordNorm(c),i=n.lastIndexOf('+'),k=n.slice(i+1);
+  return new Set([n,...(KEY_ALT_NAMES[k]||[]).map(a=>n.slice(0,i+1)+a)]);}
+/* 31.11: his own remappings as rows the picker can find and focus on --
+   every layer binding, and any layer-0 binding that runs a macro, an
+   expansion or a follow-on (a plain key swap is not a shortcut to learn).
+   The id says how to reach it ("E9 2 + Scroll down"), the text what it
+   does. Read from cfg only. */
+function remapRows(){
+  if(!cfg)return [];
+  const out=new Map();
+  const add=(dev,btn,k,v)=>{
+    if(v==null||v===0||(Array.isArray(v)&&v[0]==='passthru'))return;
+    const[L,id]=String(k).split(',').map(Number);
+    if(!Number.isFinite(L)||!Number.isFinite(id))return;
+    if(!(L>0)&&!(Array.isArray(v)&&/^(macro|expansion|then|taps|text)$/.test(v[0])))return;
+    const input=btn?btnLabel(id):(KEYS[id]||MODS[id]||('0x'+id.toString(16)));
+    const tr=L>0?layerTriggers(L):[];
+    const via=L>0?(tr.length?tr.join(' / '):('layer '+L))+' + ':'';
+    const rid=via+input;if(out.has(rid))return;
+    out.set(rid,{id:rid,remap:true,apps:[{app:'my remapping'+(dev?' · '+_devName(dev):''),
+      file:'',text:_actLabel(v),sec:'',trained:true}]});};
+  for(const[k,v]of Object.entries(cfg.kbd_mappings||{}))add('',false,k,v);
+  for(const[dev,t]of Object.entries(cfg.kbd_mappings_by_device||{}))
+    for(const[k,v]of Object.entries(t||{}))add(dev,false,k,v);
+  for(const[k,v]of Object.entries(cfg.mouse_mappings||{}))add('',true,k,v);
+  for(const[dev,t]of Object.entries(cfg.mouse_mappings_by_device||{}))
+    for(const[k,v]of Object.entries(t||{}))add(dev,true,k,v);
+  const op=(cfg.os_profiles||{})[cfg.active_os||'']||{};          // the active OS's own
+  for(const[k,v]of Object.entries(op.kbd_mappings||{}))add('',false,k,v);
+  for(const[k,v]of Object.entries(op.mouse_mappings||{}))add('',true,k,v);
+  return [...out.values()];}
+function remapDesc(id){const r=remapRows().find(x=>x.id===id);return r?r.apps[0]:null;}
 let _fpAll=false,_fpSort=(()=>{try{return localStorage.getItem('hc.fpsort')||'app';}catch(_){return 'app';}})();
 const FP_MAX=600;
 function focusRows(all){
@@ -9802,8 +9897,12 @@ function focusList(){
   if(dlg)dlg.querySelectorAll('[data-fpsort]').forEach(b=>b.style.fontWeight=b.dataset.fpsort===_fpSort?'700':'');
   const q=_focusQ.trim().toLowerCase(),cur=pkFocus(),inF=new Set(focusIds());
   const counts=_usageByNorm(),used=id=>(counts.get(_chordNorm(id))||{}).count||0;
-  const hit=r=>!q||r.id.toLowerCase().includes(q)||r.apps.some(x=>(x.app+' '+x.text+' '+x.sec).toLowerCase().includes(q));
-  let rows=focusRows(_fpAll).filter(hit);
+  // 31.11: a search (typed or pressed) looks through every shortcut and his
+  // own remappings, not only those chosen for training
+  const all=_fpAll||!!q||!!_focusChord,want=_focusChord?chordNorms(_focusChord):null;
+  const hit=want?(r=>!r.remap&&want.has(_chordNorm(r.id)))
+    :(r=>!q||r.id.toLowerCase().includes(q)||r.apps.some(x=>(x.app+' '+x.text+' '+x.sec).toLowerCase().includes(q)));
+  let rows=focusRows(all).concat(all?remapRows():[]).filter(hit);
   rows.sort((a,b)=>used(b.id)-used(a.id)||a.id.localeCompare(b.id));
   const st=id=>{const s=pkStage(id,counts);return `${s.per}/wk · ${s.s}`;};
   const line=(r,x,others)=>{const isT=(cfg&&cfg.kbd_train||[]).includes(r.id),n=used(r.id);
@@ -9818,7 +9917,7 @@ function focusList(){
   let html='',n=0;
   if(_fpSort==='app'){
     const groups=new Map();
-    for(const r of rows)for(const x of r.apps){if(!_fpAll&&!x.trained)continue;
+    for(const r of rows)for(const x of r.apps){if(!all&&!x.trained)continue;
       const G=groups.get(x.app)||[];G.push([r,x]);groups.set(x.app,G);}
     for(const[app,G]of [...groups].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]))){
       if(n>=FP_MAX)break;
@@ -9826,8 +9925,8 @@ function focusList(){
       for(const[r,x]of G){if(n++>=FP_MAX)break;html+=line(r,x,r.apps.filter(o=>o!==x));}}}
   else for(const r of rows){if(n++>=FP_MAX)break;
     const x=r.apps.find(o=>o.trained)||r.apps[0];html+=line(r,x,r.apps.filter(o=>o!==x));}
-  const what=_fpAll?'every shortcut':'chosen for training';
-  box.innerHTML=`<div class="muted" style="margin:.1rem 0 .2rem">${rows.length} ${what}${q?' matching':''}${n>FP_MAX?` (first ${FP_MAX} rows)`:''}${_fpAll?' — picking one not chosen adds it to training':''}</div>`
+  const what=all?'shortcuts and remappings':'chosen for training';
+  box.innerHTML=`<div class="muted" style="margin:.1rem 0 .2rem">${rows.length} ${what}${_focusChord?' for '+esc(_focusChord):q?' matching':''}${n>FP_MAX?` (first ${FP_MAX} rows)`:''}${all?' — picking one not chosen adds it to training':''}</div>`
     +(rows.length?head+html:`<div class="muted">none${q?' match':''}${refData('corpus')?'':' — the shortcut sets have not loaded'}</div>`);}
 function pkChooseFocus(){focusPick();}
 // The floating window.
@@ -10022,7 +10121,7 @@ function renderFocusFloat(flash){
           ?`<textarea data-ffnoteid="${esc(id)}" rows="2" placeholder="your own note on what it does — Enter saves, Esc cancels"
               style="width:100%;box-sizing:border-box;font-size:.8rem;background:Canvas;color:CanvasText">${esc(f.note)}</textarea>`
           :(f.note?`<div style="font-size:.8rem;font-style:italic">✎ ${esc(f.note)}</div>`:'')}
-        <div style="font-size:.7rem;opacity:.75">${f.st.per}/wk of ${f.st.t} · ${esc(f.st.s)}${n?` · <b style="color:${hi}">used ✓${n}</b> now`:''}</div></div>
+        <div style="font-size:.7rem;opacity:.75" title="${f.st.active!=null?`per week over the ${f.st.active} of ${f.st.weeks} weeks its app was in use (Pi1's usage, as last read)`:'per week, from Pi1\'s usage as last read'}; used ✓ counts this session's presses">${f.st.per}/wk of ${f.st.t} · ${esc(f.st.s)}${n?` · <b style="color:${hi}">used ✓${n}</b> now`:''}</div></div>
       <span style="display:flex;flex-direction:column;gap:.2rem">
         <button data-ff="pick" data-i="${i}" title="choose another in the main window">change…</button>
         <button data-ffnote="${esc(id)}" title="add or edit your own note on what this does (saved with the profile)">✎ note</button>
