@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.18</title>
+<title>HID Config 31.19</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2062,6 +2062,10 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.19',items:[
+   {t:'Baseline per OS: a keyboard can be one thing on Windows and another on the Mac (e.g. Alt key = Ctrl on Windows, Cmd on the Mac)',k:'editor'},
+   {t:'Baseline editor: “every OS” / “on mac only” — the second edits that OS’s Baseline (as on every OS, itself, disabled, a modifier or a key)',k:'editor'},
+   {t:'The wireframe and “Everything on this key” read the OS Baseline first, and say when it is the OS-only one',k:'editor'}]},
  {v:'31.18',items:[
    {t:'Wireframes: Shift+click a key whose Fn version is several keys in a row to make that run do something else (a key, macro, text, or nothing)',k:'fnview'},
    {t:'A remapped run shows on the key in the Fn view (“1, 2 → Hello”)',k:'fnview'},
@@ -4851,8 +4855,21 @@ function allDevices(){
     .sort((a,b)=>connRank(a)-connRank(b));}
 function devName(id){const d=allDevices().find(x=>x.id===id);return d?d.name:id;}
 /* ---- STAGE 1: Device Baseline (physical -> canonical, per device) ---- */
-function baselineOf(dev,u){const b=cfg.baseline[dev];
-  const v=b&&b[u];return v===undefined?u:v;}
+function baselineOf(dev,u){const e=blEntry(dev,u);
+  return e.has&&e.v!=null?e.v:u;}
+/* 31.19 (2026-12-23): the per-OS Baseline, os_profiles.<os>.baseline
+   {dev: {key: value | null}}, read before the device's Baseline on that
+   OS; null = "itself on this OS". Same order as the engine's _bl_get.
+   Reads only; written by the Baseline editor's "On <os> only". */
+function osBl(os,dev){const p=cfg.os_profiles&&cfg.os_profiles[os];
+  return (p&&p.baseline&&p.baseline[dev])||null;}
+function blEntry(dev,k,os){
+  const ob=dev?osBl(os||cfg.active_os||'win',dev):null,own=Object.prototype.hasOwnProperty;
+  if(ob&&own.call(ob,String(k))){const v=ob[k];
+    return v===null?{has:false,os:true}:{has:true,v,os:true};}
+  const b=dev&&cfg.baseline&&cfg.baseline[dev];
+  if(b&&own.call(b,String(k)))return{has:true,v:b[k],os:false};
+  return{has:false,os:false};}
 /* 19.3 #3: the per-OS MODIFIER SWAP is a real remap, so the wireframe must
    show it with the same corner scheme as Baseline: red top-left = the physical
    key, grey centre = what it actually sends on the active OS. */
@@ -4913,9 +4930,7 @@ function effKey(dev,L,u){
                                           // its own Baseline entry skips
                                           // the OS modifier swap, as in
                                           // the engine.
-  const _bl=(dev&&cfg.baseline&&cfg.baseline[dev])||{};
-  const _explicit=MODUSAGE2BIT[u]!==undefined
-    &&Object.prototype.hasOwnProperty.call(_bl,String(u));
+  const _explicit=MODUSAGE2BIT[u]!==undefined&&blEntry(dev,u).has;
   const sends=_explicit?canon:remapModUsage(canon);   // grey centre label only
   const dd=dev&&cfg.kbd_mappings_by_device&&cfg.kbd_mappings_by_device[dev];
   const dv=dd?dd[`${L},${canon}`]:undefined;
@@ -5649,7 +5664,7 @@ function renderLayoutKbd(d,w){
       +(comboSel.some(x=>x.dev===d.id&&x.u===u)?' combosel':'')
       +((sel&&sel.type==='combo'&&cfg.combos[sel.id]&&cfg.combos[sel.id].keys.includes(eff.canon))?' combosel':'')  // 19.1 #4: highlight selected combo's members
       +((sel&&(sel.type==='modchord'||sel.type==='held')&&(sel.keys||[]).includes(eff.canon)
-         &&(!isModUsage(eff.canon)||_mcRaw.has(+eff.canon)===Object.prototype.hasOwnProperty.call((cfg.baseline||{})[d.id]||{},String(u))))?' combosel':'')                              // 19.2 BF1: same for modifier shortcuts
+         &&(!isModUsage(eff.canon)||_mcRaw.has(+eff.canon)===blEntry(d.id,u).has))?' combosel':'')                              // 19.2 BF1: same for modifier shortcuts
       +(seqSel.some(x=>x.dev===d.id&&x.u===u)?' seqsel':'');
     if(gcol)el.style.setProperty('--grpc',gcol);
     el.dataset.usage=u;el.dataset.canon=eff.canon;el.dataset.i=idx;el.dataset.dev=d.id;
@@ -14560,7 +14575,9 @@ function keyFeatures(dev,u){
     .filter(([,g])=>(g.members||[]).includes(id))
     .map(([n,g])=>n+(g.active===false?' (group off)':''));
   const optOn=!!(lastEng&&lastEng.option_mode);
-  if(canon!==u)out.push({what:'Baseline',how:`this key (${kn(u)}) is ${kn(canon)} on this device`});
+  {const be=blEntry(dev,u);   // 31.19: say when it is the per-OS Baseline
+  if(canon!==u)out.push({what:'Baseline',how:`this key (${kn(u)}) is ${kn(canon)} on this device`+(be.os?` on ${os} (its ${os}-only Baseline)`:'')});
+  else if(be.os&&((cfg.baseline||{})[dev]||{})[u]!==undefined)out.push({what:'Baseline',how:`this key is itself on ${os} (its ${os}-only Baseline overrides the device's)`});}
   if(e.sends!==canon)out.push({what:'OS modifier swap',how:`${kn(canon)} reaches ${os} as ${kn(e.sends)}`});
   const lr=layerOfSource('key',canon,dev);
   if(lr!=null)out.push({what:'Layer key',how:`holding it opens layer ${lr}`});
@@ -14810,6 +14827,37 @@ function _renderEditorBody(){
     return;}
   // ---- Baseline scope: what this physical key IS on this device ----
   if(!isBtn&&scope==='baseline'){
+    // 31.19: "On <os> only" edits the per-OS Baseline instead
+    const bos=cfg.active_os||'win',bob=osBl(bos,selDev);
+    const hasOs=!!bob&&Object.prototype.hasOwnProperty.call(bob,String(sel.id));
+    if(window._blOsFor!==selDev+':'+sel.id){window._blOsFor=selDev+':'+sel.id;window._blOs=hasOs;}
+    const blOsPills=`<div style="display:flex;gap:.3rem;align-items:center;margin:.2rem 0 .4rem;font-size:.78rem">
+      <span class="muted">Applies:</span>
+      <span class="pill${window._blOs?'':' on'}" data-blos="0" style="cursor:pointer">every OS</span>
+      <span class="pill${window._blOs?' on':''}" data-blos="1" style="cursor:pointer">on <b>${esc(bos)}</b> only${hasOs?' ●':''}</span></div>`;
+    if(window._blOs){
+      const all=(cfg.baseline[selDev]||{})[sel.id],cur=hasOs?bob[sel.id]:undefined;
+      const nm=u=>MODS[u]||KEYS[u]||'?';
+      let opts=`<option value="" ${!hasOs?'selected':''}>= as on every OS (${all===undefined?'itself':all===0?'disabled':esc(nm(all))})</option>
+        <option value="self" ${hasOs&&cur===null?'selected':''}>itself on ${esc(bos)} (${esc(nm(sel.id))})</option>
+        <option value="0" ${cur===0?'selected':''}>∅ Disabled on ${esc(bos)}</option>`;
+      for(const[u,n]of Object.entries(MODS))opts+=`<option value="${u}" ${+u===cur?'selected':''}>${n} (modifier)</option>`;
+      for(const[u,n]of Object.entries(KEYS))opts+=`<option value="${u}" ${+u===cur?'selected':''}>${n}</option>`;
+      ed.innerHTML=`<h2 style="font-size:1rem">${MODS[sel.id]||KEYS[sel.id]||'?'} — Baseline on ${esc(bos)} · ${esc(devName(selDev))}</h2>
+      ${blOsPills}
+      <label>On ${esc(bos)}, this physical key produces</label><select id="basetgt">${opts}</select>
+      <p class="muted" style="font-size:.72rem">Only while the Active OS is ${esc(bos)}; every other OS uses this keyboard's Baseline. A per-OS entry that is a modifier skips the OS modifier swap, like any Baseline entry.</p>`;
+      ed.querySelectorAll('[data-blos]').forEach(x=>x.onclick=()=>{window._blOs=x.dataset.blos==='1';render();});
+      $('basetgt').onchange=()=>{
+        const v=$('basetgt').value;
+        cfg.os_profiles=cfg.os_profiles||{};
+        const pr=cfg.os_profiles[bos]=cfg.os_profiles[bos]||{};
+        const tb=(pr.baseline=pr.baseline||{}),t=(tb[selDev]=tb[selDev]||{});
+        if(v==='')delete t[sel.id];else t[sel.id]=v==='self'?null:+v;
+        if(!Object.keys(t).length)delete tb[selDev];
+        if(!Object.keys(tb).length)delete pr.baseline;
+        render();toast('Baseline on '+bos+' updated — ⬆ Save to device to apply');};
+      return;}
     const cur=(cfg.baseline[selDev]||{})[sel.id];
     // 20.9: "this physical key IS a mouse button" (the engine handles it
     // on any key node).
@@ -14819,6 +14867,7 @@ function _renderEditorBody(){
     for(const[u,n]of Object.entries(MODS))opts+=`<option value="${u}" ${+u===cur?'selected':''}>${n} (modifier)</option>`;
     for(const[u,n]of Object.entries(KEYS))opts+=`<option value="${u}" ${+u===cur?'selected':''}>${n}</option>`;
     ed.innerHTML=`<h2 style="font-size:1rem">${MODS[sel.id]||KEYS[sel.id]||'?'} — Baseline · ${esc(devName(selDev))}</h2>
+    ${blOsPills}
     ${isMod?`<p class="muted" style="font-size:.76rem">Modifiers are remapped per device
       via Baseline: to another modifier, to a normal key, or disabled.
       (Layer-specific modifier behavior isn't supported by the engine.)</p>`
@@ -14828,6 +14877,7 @@ function _renderEditorBody(){
                           p2BtnIdent(selDev,sel.id),'baseline'):''}
     ${groupAssignHTML(`kbd:${layer},${canon}`)}`;
     if(sel.p2)bindIdentity(selDev,{kind:'p2',usage:sel.id},'baseline');
+    ed.querySelectorAll('[data-blos]').forEach(x=>x.onclick=()=>{window._blOs=x.dataset.blos==='1';render();});
     $('basetgt').onchange=()=>{
       const v=$('basetgt').value;
       cfg.baseline[selDev]=cfg.baseline[selDev]||{};
