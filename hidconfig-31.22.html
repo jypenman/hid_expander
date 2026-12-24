@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.21.1</title>
+<title>HID Config 31.22</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1397,6 +1397,27 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
     <div id="tsprounds" style="font-size:.8rem;margin-top:.4rem"></div>
     <div id="tspresult" style="font-size:.8rem;margin-top:.4rem"></div>
   </details>
+  <!-- 31.22: the Pi clicks the left button at shorter and shorter intervals
+       (s6 _clicktest via s0 `clicktest`) while the pointer is over #clkbox;
+       the page counts what arrives. -->
+  <details class="panel" open id="testclick" data-uikey="test-click" style="margin-top:.6rem">
+    <summary style="cursor:pointer;font-weight:600;font-size:1rem;margin:0 0 .3rem">🖱 Click repeat speed</summary>
+    <p class="muted" style="font-size:.78rem;margin:.2rem 0 .5rem">The Pi clicks the
+      left button the way “Repeat left click while held” does, faster each round, and
+      this page counts the clicks that arrive. Rest the pointer on the box below and keep
+      it there; moving it out, Escape or ■ stops it. The result is the shortest interval
+      where every click arrived, which you can make the profile’s click-repeat speed.</p>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-bottom:.4rem;font-size:.8rem">
+      <label>Clicks a round <input id="clkn" type="number" min="5" max="200" value="40" style="width:4rem"></label>
+      <button id="clkgo">▶ Start</button><button id="clkstop" disabled>■ Stop</button>
+      <span>Profile click-repeat speed: <b id="clkcur">–</b></span>
+    </div>
+    <div id="clkbox" style="height:5rem;border:2px dashed var(--line);border-radius:8px;display:flex;
+      align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;font-size:.85rem"
+      class="muted">rest the pointer here</div>
+    <div id="clkrounds" style="font-size:.8rem;margin-top:.4rem"></div>
+    <div id="clkresult" style="font-size:.8rem;margin-top:.4rem"></div>
+  </details>
   <details class="panel" open id="testmouse" data-uikey="test-mouse" style="margin-top:.6rem">
     <summary style="cursor:pointer;font-weight:600;font-size:1rem;margin:0 0 .3rem">🖱 Mousing</summary>
     <p class="muted" style="font-size:.78rem;margin:.2rem 0 .5rem">Targets appear
@@ -1897,7 +1918,9 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
   output <code>v + 0.82·(1.4v)³</code>, clamped ±150, slow-scroll halved below 3.1 and again below 2.0,
   fractional output accumulated. Constants: <code>ACCEL_DECAY, ACCEL_CUBIC_GAIN, ACCEL_CUBIC_SCALE,
   ACCEL_CLAMP, ACCEL_SLOW1, ACCEL_SLOW2</code> at the top of expander.py.</p>
-  <p><b>Turbo click</b> (CapsLock + hold left): 20 Hz, 50 ms period (<code>TURBO_PERIOD</code>).</p>
+  <p><b>Turbo click</b> (CapsLock + hold left): 20 Hz, 50 ms period (<code>TURBO_PERIOD</code>).
+  Any button can also be given <i>Repeat left click while held</i> in the mapping editor (31.22),
+  with its own interval and an optional maximum.</p>
   <p><b>DPI cycle</b> (software pointer scale): factors <code>[1.0, 1.5, 2.0, 0.5]</code>
   (<code>DPI_FACTORS</code>), applied with fractional accumulation.</p>
 </div></div>
@@ -2092,6 +2115,9 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.22',items:[
+   {t:'Mapping editor: “Repeat left click while held” for any button — ms between clicks (blank = the profile’s speed) and an optional max a hold',k:'editor'},
+   {t:'Test tab: 🖱 Click repeat speed — the Pi clicks faster each round while the pointer rests on the box; the fastest clean interval can become the profile’s click-repeat speed',k:'testclick'}]},
  {v:'31.21.1',items:[
    {t:'The top bar is shorter: the shortcut you are learning sits in the button row, 🤖 ask in the Questions heading',k:'focuschip'},
    {t:'Shorter buttons: ⬇ Read, ⬆ Save, 💾 Download, 📂 Load (full names in the tooltips); Win and 🗒 in the same row',k:'read'},
@@ -4762,6 +4788,7 @@ if(k==='macro')return macroLabel(a[1]);if(k==='macro_up')return macroLabel(a[1])
 if(k==='macro_both')return macroLabel(a[1])+'/'+macroLabel(a[2])+'↑';
 if(k==='suppress')return'∅';if(k==='passthru')return'↷ as-is';
 if(k==='dpi_cycle')return'DPI';
+if(k==='turbo'){const o=a[1]||{};return'⟳ click '+(o.ms?o.ms+' ms':'auto')+(o.max?' ×'+o.max:'');}   // 31.22
 // 27.2: expansion outputs bound to a key/button, and the plain-text action
 if(k==='expansion')return'\u270e '+a[2];
 if(k==='text')return'\u201c'+String(a[1]).slice(0,16)+'\u201d';
@@ -13630,6 +13657,7 @@ if(k==='key')return{press:'key',pressKey:a[1],release:'none'};
 if(k==='macro')return{press:'macro',pressMacro:a[1],release:'none'};
 if(k==='suppress')return{press:'suppress',release:'none'};
 if(k==='dpi_cycle')return{press:'dpi',release:'none'};
+if(k==='turbo'){const o=a[1]||{};return{press:'turbo',turboMs:o.ms,turboMax:o.max,release:'none'};}   // 31.22
 if(k==='macro_up')return{press:'suppress',release:'macro',relMacro:a[1]};
 if(k==='macro_both')return{press:'macro',pressMacro:a[1],release:'macro',relMacro:a[2]};
 // 20.9 BF2 #4: wheel/pan ticks as an OUTPUT of a key or button.
@@ -13644,6 +13672,9 @@ if(u.release==='macro')return u.press==='macro'?['macro_both',+u.pressMacro,+u.r
 if(u.press==='pass')return null;if(u.press==='suppress')return['suppress'];
 if(u.press==='value')return u.pressValue||null;   // 27.2: kept as it was
 if(u.press==='dpi')return['dpi_cycle'];
+if(u.press==='turbo'){const o={};                  // 31.22: blank ms = the profile's
+  if(u.turboMs!==''&&u.turboMs!=null&&isFinite(+u.turboMs)&&+u.turboMs>0)o.ms=Math.max(2,+u.turboMs);
+  if(+u.turboMax>0)o.max=Math.round(+u.turboMax);return['turbo',o];}
 if(u.press==='btn')return['btn',+u.pressBtn];if(u.press==='key')return['key',+u.pressKey];
 if(u.press==='macro')return['macro',+u.pressMacro];
 if(u.press==='wheel'){
@@ -15140,6 +15171,7 @@ function _renderEditorBody(){
       <option value="wheel" ${ui.press==='wheel'?'selected':''}>Scroll wheel…</option>
       ${layerOpt}
       ${isBtn?`<option value="dpi" ${ui.press==='dpi'?'selected':''}>DPI cycle</option>`:''}
+      ${isBtn?`<option value="turbo" ${ui.press==='turbo'?'selected':''}>Repeat left click while held…</option>`:''}
     </select><div id="pressArg"></div>
     <label style="margin-top:.5rem">On release</label><select id="release">
       <option value="none" ${ui.release==='none'?'selected':''}>Nothing</option>
@@ -15238,6 +15270,13 @@ function _renderEditorBody(){
             ?'selected':''}>${lbl}</option>`).join('')}</select>
         <div class="muted" style="font-size:.72rem">Wheel ticks fire on press
         only — a tick is an event, not a state you can hold.</div>`:
+      p==='turbo'?`<div class="row"><div><label>ms between clicks</label>
+        <input id="turboMs" type="number" min="2" max="2000" step="0.5" value="${ui.turboMs??''}"
+          placeholder="profile: ${clkCurMs()}" style="width:6rem"></div>
+        <div><label>Max clicks a hold</label><input id="turboMax" type="number" min="0" step="1"
+          value="${ui.turboMax??''}" placeholder="no limit" style="width:6rem"></div></div>
+        <div class="muted" style="font-size:.72rem">Blank = the profile’s click-repeat speed
+        (${clkCurMs()} ms). <a class="mlink" onclick="switchTab('test');setTimeout(()=>{const t=$('testclick');if(t){t.open=true;t.scrollIntoView({block:'center'});}},50)">Find the fastest rate this computer takes →</a></div>`:
       p==='layer'?`<select id="pressLayer">${allLayers().filter(L=>L!==0).map(L=>`<option value="${L}" ${L===srcLayer?'selected':''}>${esc(layerName(L))}</option>`).join('')}<option value="__new__">＋ new layer</option></select>${_tapPickHTML()}`:'';
     // quick-assign boxes only make sense for direct actions, not layer/dpi
     $('pressAssign').style.display=(p==='key'||p==='macro'||p==='suppress'||p==='pass'||p==='value')?'':'none';
@@ -15276,7 +15315,8 @@ function _renderEditorBody(){
       apply(uiToAction({press:p,release:$('release').value,pressValue:ui.pressValue,
         pressBtn:$('pressBtn')?.value,pressKey:$('pressKey')?.value,
         pressMacro:$('pressMacro')?.value,relMacro:$('relMacro')?.value,
-        pressWheel:$('pressWheel')?.value}));
+        pressWheel:$('pressWheel')?.value,
+        turboMs:$('turboMs')?.value,turboMax:$('turboMax')?.value}));
       render();});
   bindEditorCommon(apply);
   bindNoteField(noteKey(isBtn?'mouse':'kbd',layer,isBtn?sel.id:canon));
@@ -18362,6 +18402,7 @@ function liveOut(txt){
     if(typeof renderOptChars==='function'&&$('optsec')&&$('optsec').open)renderOptChars();
     toast('Right Alt (double tap): '+(om[1]==='ON'?'Mac option/alt mode — Left Alt is Option and never reaches Windows; Right Alt is Windows Alt':'Windows option/alt mode — Alt is Windows Alt: Alt+←/→ is Back/Forward (ticked characters still type)'));return;}
   if(txt.startsWith('typetest ')){tspLive(txt);return;}               // 30.2
+  if(txt.startsWith('clicktest ')){clkLive(txt);return;}             // 31.22
   if(txt.startsWith('macrotest ')){mrecLive(txt);return;}             // 30.10
   if(txt.startsWith('escape')){
     if(/^escape: typing stopped/.test(txt))toast('⎋ Escape: typing stopped');
@@ -22810,6 +22851,80 @@ function tspConclude(best,plateau,why){
     st.addEventListener('mousedown',e=>e.preventDefault());}  // keep focus in the box
   const b=$('tspbox');if(b)b.addEventListener('blur',()=>{if(tsp&&tsp.running)tspAbort('focus');});
   window.addEventListener('blur',()=>{if(tsp&&tsp.running)tspAbort('focus');});})();
+/* ---- 31.22: click repeat speed --------------------------------------------- */
+// Rounds at falling intervals; each asks the Pi for n clicks (`clicktest`)
+// and counts trusted left-button presses on #clkbox. A round is only sent
+// while the pointer is over the box, and leaving it stops the round.
+const CLK_STEPS=[20,12,8,6,5,4,3,2.5,2];
+let clk=null;
+function clkCurMs(){return (cfg&&cfg.turbo_ms!=null)?+cfg.turbo_ms:10;}
+function clkShowCur(){const e=$('clkcur');if(e)e.textContent=cfg?clkCurMs()+' ms'+(cfg.turbo_ms==null?' (default)':''):'read the device first';}
+function clkRound(d,n){
+  return new Promise(res=>{
+    const r={d,n,id:'c'+(++clk.seq),got:0,t0:null,t1:null,eng:null,why:null};
+    let quiet=null;
+    const hard=setTimeout(()=>fin('timeout'),Math.max(3000,n*d*3+2000));
+    const fin=why=>{if(r.why)return;r.why=why;clearTimeout(quiet);clearTimeout(hard);
+      if(clk.cur===r)clk.cur=null;r.ok=why==='done'&&r.got===n;
+      r.cps=(r.t1>r.t0&&r.got>1)?(r.got-1)/((r.t1-r.t0)/1000):null;res(r);};
+    r.hit=()=>{const t=performance.now();if(r.t0===null)r.t0=t;r.t1=t;r.got++;
+      if(r.eng){clearTimeout(quiet);quiet=setTimeout(()=>fin('done'),r.got>=n?50:300);}};
+    r.engDone=rep=>{r.eng=rep;clearTimeout(quiet);quiet=setTimeout(()=>fin('done'),r.got>=n?50:300);};
+    r.fin=fin;clk.cur=r;
+    if(!clk.inBox){fin('pointer');return;}
+    pfCmd('clicktest '+JSON.stringify({n,ms:d,id:r.id})).catch(()=>fin('send'));});}
+function clkLive(txt){
+  const r=clk&&clk.cur;
+  if(/^clicktest refused/.test(txt)){toast(txt,true);if(r)r.fin('refused');return;}
+  const m=/^clicktest done (\{.*\})/.exec(txt);if(!m||!r)return;
+  let rep;try{rep=JSON.parse(m[1]);}catch(_){return;}
+  if(rep.id===r.id)r.engDone(rep);}
+function clkAbort(why){
+  if(!clk||!clk.running)return;
+  clk.stop=clk.stop||why;pfCmd('clicktest stop').catch(()=>{});
+  if(clk.cur)clk.cur.fin(why);}
+function clkShow(){
+  const el=$('clkrounds');if(!el||!clk)return;
+  el.innerHTML=clk.rounds.length?'<table style="border-collapse:collapse"><tr class="muted"><td>ms apart</td><td>sent</td><td>arrived</td>'
+    +'<td title="clicks a second as they arrived">arrived /s</td><td></td></tr>'
+    +clk.rounds.map(r=>`<tr><td>${r.d}</td><td>${r.eng?r.eng.n:'–'}</td><td>${r.got}</td>`
+      +`<td>${r.cps?Math.round(r.cps):'–'}</td><td>${r.ok?'✓':'✗ '+(r.why==='pointer'?'pointer left the box':r.why==='refused'?'refused by the Pi':r.why==='done'?'missing clicks':r.why)}</td></tr>`).join('')
+    +'</table>':'';}
+async function clkRun(){
+  if(clk&&clk.running)return;
+  if(!device){toast('connect first — the Pi does the clicking',true);return;}
+  const n=Math.max(5,Math.min(200,Math.round(+$('clkn').value||40)));
+  const inBox=!!(clk&&clk.inBox);
+  clk={rounds:[],seq:0,stop:null,running:true,cur:null,inBox};
+  if(!clk.inBox){toast('rest the pointer on the box first',true);clk.running=false;return;}
+  $('clkgo').disabled=true;$('clkstop').disabled=false;$('clkresult').innerHTML='';clkShow();
+  let best=null;
+  for(const d of CLK_STEPS){
+    if(clk.stop)break;
+    const r=await clkRound(d,n);clk.rounds.push(r);clkShow();
+    if(!r.ok){if(r.why!=='done')clk.stop=clk.stop||r.why;break;}
+    best=d;
+    await new Promise(z=>setTimeout(z,250));}
+  clk.running=false;$('clkgo').disabled=false;$('clkstop').disabled=true;
+  const res=$('clkresult');
+  if(best==null){res.innerHTML=clk.stop?'Stopped before a clean round.':'No round arrived complete.';return;}
+  res.innerHTML=`Fastest clean: <b>${best} ms</b> between clicks (${Math.round(1000/best)} a second). `
+    +`<button id="clkuse">Use ${best} ms for click repeat</button>`;
+  $('clkuse').onclick=()=>{
+    if(!cfg){toast('read the device first',true);return;}
+    cfg.turbo_ms=best;toast(`click repeat now ${best} ms apart · ${cfgSaveNow()}`);
+    clkShowCur();$('clkuse').disabled=true;$('clkuse').textContent='✓ using '+best+' ms';};}
+(function(){
+  const box=$('clkbox');if(!box)return;
+  const st=()=>{clk=clk||{rounds:[],running:false};};
+  box.addEventListener('mouseenter',()=>{st();clk.inBox=true;box.style.borderColor='var(--ok)';});
+  box.addEventListener('mouseleave',()=>{st();clk.inBox=false;box.style.borderColor='';
+    if(clk.running)clkAbort('pointer');});
+  box.addEventListener('mousedown',e=>{e.preventDefault();
+    if(e.isTrusted&&e.button===0&&clk&&clk.cur)clk.cur.hit();});
+  $('clkgo').onclick=()=>clkRun();
+  $('clkstop').onclick=()=>clkAbort('user');
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&clk&&clk.running)clkAbort('escape');});})();
 /* ---- 29.24: mouse writing calibration -------------------------------------- */
 // The Pi draws (mouse_write.run_test via s0 `mwtest`); the page records.
 // Every line is judged against the reference line (the slowest speed /
@@ -23091,7 +23206,7 @@ function switchTab(t){
   if(st){st.style.display=inStats?'':'none';
     st.querySelectorAll('[data-st]').forEach(x=>x.classList.toggle('on',x.dataset.st===statsPill()));}
   for(const p of['map','macros','exp','expr','os','bt','log','tx','usage','perf','test','mw'])$('page-'+p).style.display=p===t?'':'none';
-  if(t==='test')renderTest();
+  if(t==='test'){renderTest();clkShowCur();}
   if(t==='tx')txInit();
   if(t==='os')renderOsTab();
   if(t==='log'){renderChangelog();rmAuto();}
