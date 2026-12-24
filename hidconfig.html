@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.22</title>
+<title>HID Config 31.23</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2116,6 +2116,13 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.23',items:[
+   {t:'Floating window → Learning: ⬇ load usage for these — reads the counts for just its shortcuts from Pi1',k:'focuschip'},
+   {t:'Devices: ＋ Add saves to Pi1 straight away ("adding: saving to Pi1…"), so the new device is claimed at once',k:'conn'},
+   {t:'A date range then ( gives the days between: "Oct 29 2025 to June 6 2026 (" → 220 days · 7 months 8 days',k:'page-exp'},
+   {t:'Performance → Priorities: the engine\'s real tiers, fixed and grouped (no dragging)',k:'perfprio'},
+   {t:'Preferences scrolls on its own when taller than the window',k:'prefs'},
+   {t:'Floating window: the section is called 📶 Copy & Wi-Fi',k:'focuschip'}]},
  {v:'31.22',items:[
    {t:'Mapping editor: “Repeat left click while held” for any button — ms between clicks (blank = the profile’s speed) and an optional max a hold',k:'editor'},
    {t:'Test tab: 🖱 Click repeat speed — the Pi clicks faster each round while the pointer rests on the box; the fastest clean interval can become the profile’s click-repeat speed',k:'testclick'}]},
@@ -3774,7 +3781,13 @@ function pfResult(text){
   if(text.startsWith('corpus read failed')){_corpusAsked=false;toast(text,true);return;}
   if(text.startsWith('USAGE')){
     _usageWait=false;
-    try{ usageData=unpackUsage(JSON.parse(text.slice(text.indexOf('\n')+1)));liveUsageRebase();
+    try{ const _u=unpackUsage(JSON.parse(text.slice(text.indexOf('\n')+1)));
+         // 31.23: the Learning section's own small read -- its keys only.
+         // Kept apart so the Usage tab never shows a part as the whole.
+         if(_u.focus){usageFocus=_u;liveUsageRebase();_usageWait=false;
+           try{renderFocusChip();renderFocusFloat();}catch(_){}
+           toast('usage loaded for the '+Object.keys(_u.shortcuts||{}).length+' Learning rows');return;}
+         usageData=_u;usageFocus=null;liveUsageRebase();
          renderUsage(); renderTrack(); renderTraining();
          try{renderFocusChip();renderFocusFloat();}catch(_){}            // 31.11: rates were '—'
          if(typeof renderOptChars==='function') renderOptChars();   // 28.3
@@ -10831,7 +10844,10 @@ function ffWinBind(win){
     else if(b.dataset.ff==='add'){window.focus();focusPick('add');}
     else if(b.dataset.ff==='frommac')focusCopyFromMac();
     else if(b.dataset.ff==='wifi')ffWifiClick(win);                          // 31.3.3
-    else if(b.dataset.ff==='take')focusSet(b.dataset.id,'add');});
+    else if(b.dataset.ff==='take')focusSet(b.dataset.id,'add');
+    else if(b.dataset.ff==='usage'){e.preventDefault();       // 31.23
+      if(!device){toast('connect to Pi1 first',true);return;}
+      pfCmd('usage 12 p nc focus');toast('reading usage for the Learning rows…');}});
   // 30.34: a folded "Learning next" app stays folded (this browser only)
   win.document.addEventListener('toggle',e=>{const s=e.target.closest&&e.target.closest('[data-ffapp]');if(!s)return;
     const shut=ffShut(),a=s.dataset.ffapp;if(s.open)shut.delete(a);else shut.add(a);
@@ -10893,7 +10909,8 @@ function renderFocusFloat(flash){
         <button data-ff="pick" data-i="${i}" title="choose another in the main window">change…</button>
         <button data-ffnote="${esc(id)}" title="add or edit your own note on what this does (saved with the profile)">✎ note</button>
         <button data-ff="rm" data-i="${i}" title="remove from focus">✕</button></span></div>`;}).join(''))
-    +'<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap"><button data-ff="add" title="add a shortcut to focus on">＋ add</button></div>'
+    +'<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap"><button data-ff="add" title="add a shortcut to focus on">＋ add</button>'
+    +(ids.length&&!(typeof usageData!=='undefined'&&usageData)?`<a href="#" data-ff="usage" style="color:inherit;font-size:.75rem" title="Read the usage counts for just these shortcuts from Pi1 (a small read; the Usage tab loads everything)">${usageFocus?'↻ reload':'⬇ load'} usage for these</a>`:'')+'</div>'
     +focusNextHTML(counts);
   // 31.15 (2026-12-23): 📋 Copy from Mac and 📶 Wi-Fi are their own section,
   // so they drag, pin and pop out like the others (they sat under Learning)
@@ -11476,9 +11493,11 @@ function focusReport(id){
    then usage. Counts match by _chordNorm. Priority is the order of
    cfg.kbd_train: typing a number or dragging moves the item. Written only on
    his action. */
+let usageFocus=null;   // 31.23: the Learning-only usage read, until a full one
 function _usageByNorm(){
   const m=new Map();
-  for(const[id,v]of Object.entries((typeof usageData!=='undefined'&&usageData&&usageData.shortcuts)||{})){
+  const src=(typeof usageData!=='undefined'&&usageData&&usageData.shortcuts)||(usageFocus&&usageFocus.shortcuts)||{};
+  for(const[id,v]of Object.entries(src)){
     const k=_chordNorm(id),o=m.get(k)||{count:0,per_week:0};
     o.count+=v.count||0;o.per_week=Math.round((o.per_week+(v.per_week||0))*100)/100;m.set(k,o);}
   // 31.8: uses since the last usage read, from the engine status
@@ -16582,6 +16601,16 @@ function renderDevAvail(){
     const [gi,ni]=a.dataset.avsep.split(':').map(Number);
     addDeviceFromNode(groups[gi].nodes[ni]);});   // 19.1 #1c: treat one interface as its own device
   host.querySelectorAll('[data-btadd]').forEach(b=>b.onclick=()=>addBtDevice(b.dataset.btadd));}
+// 31.23: Add saves straight away -- the new entry is on the wireframes at
+// once, and Pi1 claims the device as soon as the save lands. Not connected:
+// it stays here and says so.
+function devAddSave(msg){
+  if(!device){toast(msg+' — kept in this browser; ⬆ Save once connected');return;}
+  toast(msg+' — adding: saving to Pi1…');
+  recordChanges();
+  Promise.resolve(putFile(0,cfg))
+    .then(()=>toast(msg+' — saved; Pi1 picks it up within seconds'))
+    .catch(e=>toast('added here but not saved to Pi1: '+e.message+' — ⬆ Save to retry',true));}
 window.addBtDevice=mac=>{
   if(!cfg){toast('config not loaded yet',true);return;}
   const info=(btKnown||{})[mac.toUpperCase()]||{name:mac};
@@ -16590,7 +16619,7 @@ window.addBtDevice=mac=>{
   const pin=(words.sort((a,b)=>b.length-a.length)[0]||info.name||'').toLowerCase();
   cfg.devices.push({id:slug(info.name||mac)||('dev-'+(cfg.devices.length+1)),
     name:info.name||mac,kind:'kbd',pin,mac:mac.toUpperCase(),wireframe:'ansi'});
-  render();toast('added "'+(info.name||mac)+'" — set its Pin to a node name if needed, then ⬆ Save to device');};
+  render();devAddSave('added "'+(info.name||mac)+'" — set its Pin to a node name if needed');};
 // combine arbitrary checked nodes into ONE entry: match by shared vid/pid if
 // they have one, else by the longest word common to all their names.
 window.addCombinedDevice=nodes=>{
@@ -16611,7 +16640,7 @@ window.addCombinedDevice=nodes=>{
   if(sharedId){entry.vid=vid;entry.pid=pid;}
   cfg.devices=cfg.devices||[];cfg.devices.push(entry);
   layouts=layouts||{};layouts[id]=kind==='mouse'?mouseLayout():compositeLayout(nodes);
-  render();toast('combined '+nodes.length+' nodes into "'+nm+'" ('+(sharedId?'USB id':'pin: '+pin)+')'+(kind==='mouse'?MOUSE_HINT:'')+' — ⬆ Save to device');};
+  render();devAddSave('combined '+nodes.length+' nodes into "'+nm+'" ('+(sharedId?'USB id':'pin: '+pin)+')'+(kind==='mouse'?MOUSE_HINT:''));};
 /* 31.0: a composite whose pointer is the main part -- every node a pointer,
    or a name that says mouse / trackball. A mouse's keyboard interface
    advertises hundreds of keys it never sends; drawing them all made a
@@ -16819,7 +16848,7 @@ window.addDeviceFromNode=n=>{
   cfg.devices.push({id,name:n.name.replace(/^bridge-/i,''),kind,pin,mac:'',
     wireframe:kind==='mouse'?'mouse':'ansi'});
   if(kind==='kbd'&&n.keys&&n.keys.length){layouts=layouts||{};layouts[id]=keysLayout(n.keys);}  // #1 prefill
-  render();toast('added "'+n.name+'" (pin: '+pin+')'+(kind==='mouse'?MOUSE_HINT:n.keys?' with '+n.keys.length+' detected keys':'')+' — ⬆ Save to device (it is picked up within seconds)');};
+  render();devAddSave('added "'+n.name+'" (pin: '+pin+')'+(kind==='mouse'?MOUSE_HINT:n.keys?' with '+n.keys.length+' detected keys':''));};
 // #2: add a composite device (all nodes sharing a vendor/product) as ONE
 // entry, matched by vid/pid so the engine claims its keyboard AND mouse nodes.
 window.addCompositeDevice=nodes=>{
@@ -16832,7 +16861,7 @@ window.addCompositeDevice=nodes=>{
     vid:nodes[0].vid,pid:nodes[0].pid,mac:'',
     wireframe:kind==='mouse'?'mouse':'ansi'});
   layouts=layouts||{};layouts[id]=kind==='mouse'?mouseLayout():compositeLayout(nodes);   // 19.1 #1: combined kbd+mouse wireframe
-  render();toast('added composite "'+nm+'" ('+nodes.length+' nodes)'+(kind==='mouse'?MOUSE_HINT:' — arrange the sections')+', ⬆ Save to device (it is picked up within seconds)');};
+  render();devAddSave('added composite "'+nm+'" ('+nodes.length+' nodes)'+(kind==='mouse'?MOUSE_HINT:' — arrange the sections'));};
 // #1: union of detected key usages across a config device's keyboard node(s).
 function detectedKeysFor(devid){
   const ns=(lastEng&&lastEng.all_nodes)||[];const set=new Set();
