@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.16.1</title>
+<title>HID Config 31.17</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -266,6 +266,10 @@ font-size:.7rem;cursor:pointer;min-width:2.1rem;background:rgba(128,128,128,.12)
 /* The centre reads the RESULT, not the key, so it must not look like the
    key's own label -- otherwise you cannot tell a preview from the truth. */
 .kcenter.heldcenter{color:var(--ok);font-weight:400}
+/* 31.17: printed legends, six places on a key */
+.klg{position:absolute;font-size:.55rem;line-height:1;pointer-events:none;white-space:nowrap}
+.klg-tl{left:3px;top:2px}.klg-t{left:50%;top:2px;transform:translateX(-50%)}.klg-tr{right:3px;top:2px}
+.klg-bl{left:3px;bottom:2px}.klg-b{left:50%;bottom:2px;transform:translateX(-50%)}.klg-br{right:3px;bottom:2px}
 /* 29.13 (2026-10-07): while a key is held, what each key becomes is the main
    label (green); its own name moves bottom-left, small and grey; normal
    weight. */
@@ -2058,6 +2062,11 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.17',items:[
+   {t:'Wireframes: ＋ Fn key puts Fn on the wireframe as a movable key; clicking it selects the Fn view',k:'fnview'},
+   {t:'Wireframes: with Fn selected, Shift+click a key to remap what it sends with Fn',k:'fnview'},
+   {t:'Fn pass: selected keys first; several things a key sends in a row kept together, a known chord named (“Ctrl+C · Copy”)',k:'fnview'},
+   {t:'Layout editor: “Printed on the key” — six legends per key, each in its own colour; 🏷 printed shows keys as their keycaps read',k:'palette'}]},
  {v:'31.16.1',items:[
    {t:'Floating window: several sections pinned to the top all stay there (and several to the bottom)',k:'focuschip'}]},
  {v:'31.16',items:[
@@ -5728,6 +5737,7 @@ function renderLayoutKbd(d,w){
     if(txt&&!(el.title||'').includes(txt))el.title=el.title?txt+' — '+el.title:txt;}),0);
   drawGroupTags(d,lay,div,unit,offx,offy,srcs);              // 29.20
   fnPaint(d,lay,div);                                        // 31.0
+  silkPaint(d,lay,div);                                      // 31.17
   // 29.20 (11:26): a click on the empty background closes the mapping
   // editor, as its × does. Not while editing the layout: there an empty
   // click starts a marquee.
@@ -5744,18 +5754,75 @@ function fnPaint(d,lay,div){
   if(!lay.keys.some(k=>k.fn))return;
   const on=_fnView.has(d.id);
   const toggle=()=>{on?_fnView.delete(d.id):_fnView.add(d.id);render();};
-  const p=document.createElement('span');p.className='pill'+(on?' on':'');p.dataset.uikey='fnview';
-  p.textContent=on?'Fn ✓':'Fn';p.title=on?'showing what keys send with Fn — click to go back':'show what keys send with Fn held';
-  p.style.cssText='position:absolute;right:2px;top:-1.3rem;cursor:pointer;font-size:.7rem';
-  p.onclick=e=>{e.stopPropagation();toggle();};div.appendChild(p);
+  // 31.17 (2026-12-23): an element labelled Fn is the switch; the floating
+  // pill is only there when the wireframe has no Fn key (＋ Fn key adds one)
+  const fnKey=lay.keys.some(k=>_isFnEl(k));
+  if(!fnKey){
+    const p=document.createElement('span');p.className='pill'+(on?' on':'');p.dataset.uikey='fnview';
+    p.textContent=on?'Fn ✓':'Fn';p.title=on?'showing what keys send with Fn — click to go back':'show what keys send with Fn held';
+    p.style.cssText='position:absolute;right:2px;top:-1.3rem;cursor:pointer;font-size:.7rem';
+    p.onclick=e=>{e.stopPropagation();toggle();};div.appendChild(p);}
   lay.keys.forEach((k,i)=>{const el=div.querySelector(`[data-eidx="${i}"]`);if(!el)return;
-    if(/^fn$/i.test((k.label||'').trim())&&editDev!==d.id){el.style.cursor='pointer';
+    if(_isFnEl(k)&&editDev!==d.id){el.style.cursor='pointer';
+      el.title=on?'Fn is selected: keys show what they send with Fn; Shift+click one to remap that. Click to go back':'Fn: click to see what keys send with Fn';
+      if(on){el.style.outline='2px solid var(--hi)';el.style.outlineOffset='1px';}
       el.addEventListener('click',e=>{e.stopPropagation();toggle();},true);}
     if(!on||!k.fn)return;
-    const lbl=_fnLabel(k.fn),c=el.querySelector('.kcenter');
-    if(c){c.textContent=lbl;c.classList.add('heldcenter');}
-    else el.insertAdjacentHTML('beforeend',`<span class="chip">Fn: ${esc(lbl)}</span>`);
-    el.title='with Fn: '+lbl+(el.title?' — '+el.title:'');});}
+    const lbl=_fnLabel(k.fn),known=_fnKnown(k.fn),c=el.querySelector('.kcenter');
+    const show=lbl+(known?' · '+known:'');
+    if(c){c.textContent=show;c.classList.add('heldcenter');}
+    else el.insertAdjacentHTML('beforeend',`<span class="chip">Fn: ${esc(show)}</span>`);
+    el.title='with Fn: '+show+' — Shift+click to remap what it sends with Fn'+(el.title?' — '+el.title:'');
+    // 31.17: Shift+click remaps the Fn version -- the code it sends with Fn,
+    // on this device (any key sending that code changes with it)
+    if(editDev!==d.id)el.addEventListener('click',e=>{if(!e.shiftKey||e.altKey)return;
+      e.stopPropagation();e.preventDefault();fnRemap(d,k,i);},true);});}
+/* 31.17 (2026-12-23): key legends -- what is printed on a key, in up to six
+   places (top, bottom and the four corners), each in its own colour:
+   k.legend {t,b,tl,tr,bl,br} and k.legendc {pos: '#rrggbb'}, kept in the
+   layout like the label. Shown while editing the layout, and in the
+   "🏷 printed" view, which shows each key as its keycap reads (its legends,
+   else its own name) instead of what it is mapped to. Drawing only. */
+const LEGEND_POS=[['tl','top left'],['t','top'],['tr','top right'],['bl','bottom left'],['b','bottom'],['br','bottom right']];
+const _silkView=new Set();
+function legendEditHTML(k){
+  if(!k||k.wheel||k.pad)return '';
+  const L=k.legend||{},C=k.legendc||{};
+  return `<label style="margin-top:.3rem" title="What is printed on the key, in up to six places, each in its own colour. Shown while editing the layout and in the 🏷 printed view.">Printed on the key</label>
+   <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.2rem">${LEGEND_POS.map(([p,n])=>
+     `<span style="display:flex;gap:.1rem;align-items:center"><input type="text" data-lgpos="${p}" value="${esc(L[p]||'')}" placeholder="${n}" maxlength="12" style="flex:1;min-width:0;font-size:.72rem"
+       ><input type="color" data-lgpos="${p}" value="${esc(C[p]||'#808080')}" title="colour of the ${n} legend${C[p]?'':' (default: the key\'s text colour)'}" style="width:1.4rem;height:1.4rem;padding:0;border:0"
+       >${C[p]?`<a href="#" data-lgclr="${p}" title="back to the key's text colour" style="font-size:.7rem;text-decoration:none">✕</a>`:''}</span>`).join('')}</div>`;}
+function legendSpans(k){
+  const L=k.legend||{},C=k.legendc||{};
+  return LEGEND_POS.filter(([p])=>L[p]).map(([p])=>
+    `<span class="klg klg-${p}"${C[p]?` style="color:${esc(C[p])}"`:''}>${esc(L[p])}</span>`).join('');}
+function silkPaint(d,lay,div){
+  const editing=editDev===d.id,on=_silkView.has(d.id)&&!editing;
+  if(!editing){
+    const p=document.createElement('span');p.className='pill'+(on?' on':'');p.dataset.uikey='silkview';
+    p.textContent=on?'🏷 printed ✓':'🏷 printed';
+    p.title=on?'showing what is printed on each key — click to see what they do':'show each key as its keycap reads (its printed legends, else its own name), not what it is mapped to';
+    const fnPill=lay.keys.some(k=>k.fn)&&!lay.keys.some(_isFnEl);
+    p.style.cssText=`position:absolute;right:${fnPill?'3.2rem':'2px'};top:-1.3rem;cursor:pointer;font-size:.7rem`;
+    p.onclick=e=>{e.stopPropagation();on?_silkView.delete(d.id):_silkView.add(d.id);render();};
+    div.appendChild(p);}
+  lay.keys.forEach((k,i)=>{
+    if(k.wheel||k.pad)return;
+    const el=div.querySelector(`[data-eidx="${i}"]`);if(!el)return;
+    if(on){const own=k.label||(k.u!=null?(KEYS[k.u]||MODS[k.u]||''):k.btn!=null?btnLabel(k.btn):'');
+      el.classList.remove('mapped','layerkey','grouphl','sel');
+      el.innerHTML=k.legend&&Object.keys(k.legend).length?legendSpans(k):`<span class="kcenter">${esc(own)}</span>`;}
+    else if(editing&&k.legend)el.insertAdjacentHTML('beforeend',legendSpans(k));});}
+function _isFnEl(k){return /^fn$/i.test((k.label||'').trim());}
+function fnRemap(d,k,i){
+  const f=k.fn;if(!f)return;
+  if(f.seq){const ch=_fnChord(f.seq);
+    toast('With Fn this key sends '+(ch||'several keys in a row')+'. Remapping a run of keys needs the engine to treat it as one trigger, which it cannot yet.',true);return;}
+  const lbl='Fn+'+(k.label||(k.u!=null?(KEYS[k.u]||MODS[k.u]||''):btnLabel(k.btn))||'?');
+  sel=f.b!=null?{type:'btn',id:f.b,phys:f.b,label:lbl,dev:d.id,edit:true}
+    :{type:'key',id:f.u,i,dev:d.id,label:lbl,edit:true};
+  render();}
 /* 29.20 (2026-10-08): group tags. Each group's elements on this device are
    clustered (within 1.6 units); a dotted line in the group's colour goes to
    the biggest cluster, and to the second when it has 2+ elements and crosses
@@ -6258,14 +6325,33 @@ function layoutCheckHtml(){
    then shows it while its Fn element -- or the Fn pill -- is clicked. */
 let _lfn=null;const _fnView=new Set();
 function _lfnOrder(lay){return _lchkTestable(lay).filter(({k})=>!k.wheel).sort((a,b)=>(a.k.y-b.k.y)||(a.k.x-b.k.x)).map(({i})=>i);}
-function _fnLabel(f){return !f?'':f.b!=null?btnLabel(f.b):(KEYS[f.u]||MODS[f.u]||usageName(f.u));}
+function _fnLabel(f){
+  if(!f)return '';
+  if(f.seq)return _fnChord(f.seq)||f.seq.map(_fnLabel).join(', ');   // 31.17
+  return f.b!=null?btnLabel(f.b):(KEYS[f.u]||MODS[f.u]||usageName(f.u));}
+/* 31.17 (2026-12-23): what a key sends with Fn may be several things in a
+   row (k.fn = {seq:[{u}|{b},...]}). Modifiers then one key read as a chord,
+   "Ctrl+C"; a chord a shortcut set knows is named beside it ("Copy"). */
+const FN_MODN={224:'Ctrl',225:'Shift',226:'Alt',227:'Win',228:'Ctrl',229:'Shift',230:'Alt',231:'Win'};
+function _fnChord(seq){
+  if(!seq||seq.length<2)return null;
+  const last=seq[seq.length-1],mods=seq.slice(0,-1);
+  if(last.u==null||FN_MODN[last.u]||!mods.every(x=>x.u!=null&&FN_MODN[x.u]))return null;
+  const ms=['Ctrl','Shift','Alt','Win'].filter(m=>mods.some(x=>FN_MODN[x.u]===m));
+  return ms.join('+')+'+'+(KEYS[last.u]||usageName(last.u));}
+function _fnKnown(f){
+  const ch=f&&f.seq?_fnChord(f.seq):null;if(!ch)return '';
+  for(const c of [ch,ch.replace(/\bWin\b/,'Cmd')]){
+    let d=null;try{d=chosenDesc(c);}catch(_){}
+    if(d&&d.text)return d.text.replace(/^[^—]{1,40}—\s*/,'').slice(0,40);}
+  return '';}
 function layoutFnHtml(){
   const d=allDevices().find(x=>x.id===_lfn.dev);if(!d)return '';
   const lay=editableLayout(d),i=_lfn.order[_lfn.at];
   if(i==null)return `<div style="font-size:.78rem">✓ Fn pass finished: <b>${_lfn.got}</b> key${_lfn.got===1?'':'s'} change with Fn.</div>
     <button id="lfndone" class="primary" style="width:100%">✓ Done — 💾 Save layout to keep it</button>`;
   return `<div style="font-size:.78rem">🅵 <b>Hold Fn and press: ${esc(_lchkLabel(lay.keys[i]))}</b>
-    <span class="muted">(${_lfn.at+1} of ${_lfn.order.length}; it is outlined)</span></div>
+    <span class="muted">(${_lfn.at+1} of ${_lfn.order.length}${_lfn.picked&&_lfn.at<_lfn.picked?', selected first':''}; it is outlined; several things it sends in a row are kept together)</span></div>
     <div style="display:flex;gap:.3rem;margin-top:.3rem">
       <button id="lfnskip" style="flex:1" title="leave this key as it is">Skip</button>
       <button id="lfnclear" style="flex:1" title="this key does not change with Fn">Same</button>
@@ -6276,6 +6362,18 @@ function lfnStep(ev){
   if(ev){const same=(ev.u!=null&&ev.u===k.u)||(ev.b!=null&&ev.b===k.btn);
     if(same)delete k.fn;else{k.fn=ev.b!=null?{b:ev.b}:{u:ev.u};c.got++;}}
   c.at++;render();}
+// 31.17: presses within FN_SEQ_GAP of each other are one definition, since
+// some keys send several things in a row with Fn
+const FN_SEQ_GAP=400;
+function lfnCollect(ev){
+  const c=_lfn;(c.buf=c.buf||[]).push(ev.b!=null?{b:ev.b}:{u:ev.u});
+  clearTimeout(c.tmr);
+  c.tmr=setTimeout(()=>{const b=c.buf;c.buf=[];if(_lfn!==c||!b.length)return;
+    if(b.length===1)return lfnStep(b[0]);
+    const d=allDevices().find(x=>x.id===c.dev);if(!d)return;
+    const k=editableLayout(d).keys[c.order[c.at]];if(!k)return;
+    k.fn={seq:b};c.got++;c.at++;render();},FN_SEQ_GAP);}
+function lfnStop(){if(_lfn){clearTimeout(_lfn.tmr);_lfn.buf=[];}}
 function layoutCaptureHtml(){
   if(_lfn)return layoutFnHtml();
   if(_lchk)return layoutCheckHtml();
@@ -6318,13 +6416,16 @@ function bindLayoutCapture(d,lay){
   if($('lchkdone'))$('lchkdone').onclick=()=>{keysOff(_lchk);_lchk=null;render();};
   if($('lfngo'))$('lfngo').onclick=()=>{
     if(!device){toast('the Fn pass reads the Pi — connect first',true);return;}
+    const pk=[...editMulti,...(editSel!=null?[editSel]:[])];
     editMulti.clear();editSel=null;
     let started=false;
     if(_showKeysState!==2){_showKeysState=1;$('showkeys').click();started=true;}
-    _lfn={dev:d.id,order:_lfnOrder(lay),at:0,got:0,startedKeys:started};render();};
-  if($('lfnskip'))$('lfnskip').onclick=()=>{if(_lfn){_lfn.at++;render();}};
-  if($('lfnclear'))$('lfnclear').onclick=()=>{if(_lfn){const k=lay.keys[_lfn.order[_lfn.at]];if(k)delete k.fn;_lfn.at++;render();}};
-  if($('lfndone'))$('lfndone').onclick=()=>{keysOff(_lfn);_lfn=null;render();};
+    // 31.17: the selected keys come first
+    const all=_lfnOrder(lay),pick=new Set(pk);
+    _lfn={dev:d.id,order:all.filter(i=>pick.has(i)).concat(all.filter(i=>!pick.has(i))),at:0,got:0,startedKeys:started,picked:pick.size};render();};
+  if($('lfnskip'))$('lfnskip').onclick=()=>{if(_lfn){lfnStop();_lfn.at++;render();}};
+  if($('lfnclear'))$('lfnclear').onclick=()=>{if(_lfn){lfnStop();const k=lay.keys[_lfn.order[_lfn.at]];if(k)delete k.fn;_lfn.at++;render();}};
+  if($('lfndone'))$('lfndone').onclick=()=>{lfnStop();keysOff(_lfn);_lfn=null;render();};
   if($('lchkskip'))$('lchkskip').onclick=()=>{if(_lchk){_lchk.assign=null;renderPalette();}};
   document.querySelectorAll('[data-lchkx]').forEach(s=>s.onclick=()=>{
     if(_lchk){_lchk.assign=_lchk.extra[+s.dataset.lchkx]||null;renderPalette();}});
@@ -6360,7 +6461,7 @@ function layoutKeyEvent(ev){
   if(_lfn&&_lfn.dev===editDev){              // 31.0: the Fn pass
     if(!ev.dev||!ev.down)return true;
     if(ev.b===1)return true;                 // a click is how the page is used
-    if(ev.dev===_lfn.dev)lfnStep(ev);
+    if(ev.dev===_lfn.dev)lfnCollect(ev);
     return true;}
   if(_lchk&&_lchk.dev===editDev){
     // any device's presses count here: testing one device against another's
@@ -6484,6 +6585,8 @@ function renderPalette(){
     <button id="paltog8" style="flex:1" title="The four-way toggle plus the diagonals (keypad 7, 9, 1, 3 to start with).">＋ Eight-way toggle</button></div>
   ${fintieFrowKeys(lay)?`<button id="palfintie" style="margin-top:.35rem;width:100%"
     title="Replace the function row (Esc–F12) with three short rows -- what each key sends in For Win, For Android and For iOS mode. A key that is the same in every mode is one key spanning them.">＋ Fintie mode rows (Win / Android / iOS)</button>`:''}
+  ${lay.keys.some(k=>k.fn)&&!lay.keys.some(_isFnEl)?`<button id="palfnkey" style="margin-top:.35rem;width:100%"
+    title="Put Fn on the wireframe as a key you can move; clicking it shows what keys send with Fn (it replaces the Fn pill)">＋ Fn key</button>`:''}
   <hr><label>Build by pressing keys</label>
   ${layoutCaptureHtml()}
   ${selAll.length?`<hr><b>Selected:</b> ${selAll.length} elements
@@ -6502,6 +6605,7 @@ function renderPalette(){
      <label style="flex:1;margin:0">↻°<input type="number" id="palsr" value="${selk.rot||0}" step="15"></label></div>
    <label style="margin-top:.3rem">Label <span class="muted" style="font-weight:400">(what the key shows; empty = its name)</span></label>
    <input type="text" id="palslbl" value="${esc(selk.label||'')}" placeholder="${esc(MODS[selk.u]||KEYS[selk.u]||'')}" maxlength="40" style="width:100%">
+   ${legendEditHTML(selk)}
    <button id="paldel" style="margin-top:.4rem;width:100%">🗑 Remove element</button>`:''}
   <button id="palnav" style="margin-top:.35rem;width:100%">＋ Back / Forward buttons</button>
   <button id="palscroll" style="margin-top:.35rem;width:100%"
@@ -6611,6 +6715,20 @@ function renderPalette(){
       if(selk.note&&!v)selk.label='—';
       render();};
     $('paldel').onclick=()=>{lay.keys.splice(editSel,1);editSel=null;render();};}
+  if($('palfnkey'))$('palfnkey').onclick=()=>{             // 31.17
+    lay.keys.push({x:0,y:_layBottom(lay),w:1,note:1,ghost:1,label:'Fn',
+      title:'Fn: sends nothing the computer sees; click it to see what keys send with Fn'});
+    editSel=lay.keys.length-1;render();toast('Fn key added at the bottom — drag it into place, then 💾 Save layout');};
+  p.querySelectorAll('[data-lgpos]').forEach(inp=>inp.onchange=()=>{      // 31.17
+    if(!selk)return;const pos=inp.dataset.lgpos,col=inp.type==='color';
+    const t=selk[col?'legendc':'legend']=Object.assign({},selk[col?'legendc':'legend']);
+    const v=col?inp.value:cleanName(inp.value,12);
+    if(v)t[pos]=v;else delete t[pos];
+    if(!Object.keys(t).length)delete selk[col?'legendc':'legend'];
+    render();});
+  p.querySelectorAll('[data-lgclr]').forEach(b=>b.onclick=()=>{
+    if(!selk||!selk.legendc)return;delete selk.legendc[b.dataset.lgclr];
+    if(!Object.keys(selk.legendc).length)delete selk.legendc;render();});
   $('palansi').onclick=()=>{if(confirm('Replace this layout with the ANSI template?')){layouts[d.id]=ansiLayout();editSel=null;render();}};
   $('palsplit').onclick=()=>{if(confirm('Replace this layout with the split template?')){layouts[d.id]=splitLayout();editSel=null;render();}};
   $('pale9').onclick=()=>{if(confirm('Replace this layout with the E9 mouse template?')){layouts[d.id]=e9Layout();editSel=null;render();}};
