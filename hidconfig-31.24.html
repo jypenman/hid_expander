@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.23</title>
+<title>HID Config 31.24</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2116,6 +2116,11 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.24',items:[
+   {t:'⧉ floating window opens with no Pi1 connected — it then shows only Text and Copy & Paste',k:'focuschip'},
+   {t:'Floating window → Text: ⏱ Calculate times — totals per top-level item, a clean log and a linear log, each with a copy button',k:'focuschip'},
+   {t:'Floating window → Text: 📅 Calculate dates — the dates in the box (never counts like 105/15) and the days between',k:'focuschip'},
+   {t:'Floating window → Text: pasting bullets and indents keeps them (as tabs)',k:'focuschip'}]},
  {v:'31.23',items:[
    {t:'Floating window → Learning: ⬇ load usage for these — reads the counts for just its shortcuts from Pi1',k:'focuschip'},
    {t:'Devices: ＋ Add saves to Pi1 straight away ("adding: saving to Pi1…"), so the new device is claimed at once',k:'conn'},
@@ -10485,7 +10490,9 @@ function renderFocusChip(){
   // 29.27: not here while it is in its own window. Josh, 2026-10-13
   // 11:27:54: "Have the current shortcut dissapear from the main HID Config
   // UI if it is popped out into its own window."
-  if(!id||(focusWin&&!focusWin.closed)){el.style.display='none';return;}
+  if(focusWin&&!focusWin.closed){el.style.display='none';return;}
+  if(!id){el.style.display='';       // 31.24: the window works without Pi1
+    el.innerHTML='<button class="txmini" data-focus="float" title="Open the floating window (Text and Copy &amp; Paste work without Pi1)">⧉ floating window</button>';return;}
   focusNeedsCorpus();
   const f=focusInfo(id);
   el.style.display='';
@@ -10920,7 +10927,10 @@ function renderFocusFloat(flash){
     +ffWifiHTML()
     +`<span style="font-size:.72rem;opacity:.8">${esc(_ffMacMsg)}</span></div>`;
   // 30.36: sections, in the order he dragged them into (this browser).
-  const parts={mac:macHTML,note:ffNoteHTML(),sn:snoteHTML('ff'),focus:focusHTML,clip:ffClipHTML(),tx:ffTxHTML(),msg:ffMsgHTML()};
+  // 31.24: one section that cannot draw (no profile, no Pi1) must not take
+  // the rest down
+  const sv=f=>{try{return f();}catch(_){return '';}};
+  const parts={mac:macHTML,note:sv(ffNoteHTML),sn:sv(()=>snoteHTML('ff')),focus:focusHTML,clip:sv(ffClipHTML),tx:sv(ffTxHTML),msg:sv(ffMsgHTML)};
   const row=ffLayout()==='row';
   const here=ffPinned(ffOrder()).filter(k=>!ffPop[k]||ffPop[k].closed);   // 31.4
   d.body.innerHTML=`<div style="display:flex;justify-content:flex-end;font-size:.7rem;opacity:.75">
@@ -10981,6 +10991,8 @@ function ffOrder(){
     else if(k==='mac'){const i=o.indexOf('focus');o.splice(i<0?o.length:i+1,0,k);}   // 31.15: where it sat, after Learning
     else o.push(k);}   // 31.4: Special Notes after the HID Note
   if(!snoteClips().length)o=o.filter(k=>k!=='sn');
+  // 31.24: no Pi1 connected -- only what works without one
+  if(!device)o=o.filter(k=>k==='tx'||k==='clip');
   return o;}
 /* 31.4: the floating window reopens at its last size (hc.ffsize), and
    "⤡ fit" shrinks or grows it to what it holds. */
@@ -11085,6 +11097,20 @@ function ffPopCloseAll(){for(const k of Object.keys(ffPop)){try{ffPop[k].close()
 /* 30.36: Text Transform, abbreviated -- one box; a pinned transform's
    button replaces the box's text with its result (↶ puts the last one back).
    The full tool, with panes and chains, is the Text Transform tab. */
+// 31.24: the last calculation, and its copy buttons
+let _ffTl=null;
+function ffTlText(k){if(!_ffTl)return '';const r=_ffTl.r;
+  return _ffTl.kind==='dates'?r.text:k==='totals'?r.totalsText:k==='clean'?r.clean:k==='linear'?r.linear:'';}
+function ffTlOutHTML(){
+  if(!_ffTl)return '';const r=_ffTl.r,sty='font-size:.72rem';
+  if(_ffTl.kind==='dates')return r.dates.length?`<div style="font-size:.74rem;margin:.1rem 0">${r.dates.length} date${r.dates.length>1?'s':''} <button data-fftlcopy="dates" style="${sty}">📋 Dates</button></div>
+    <pre style="font-size:.72rem;white-space:pre-wrap;margin:.1rem 0;max-height:12rem;overflow:auto">${esc(r.text)}</pre>`:'<div style="font-size:.74rem">no dates found</div>';
+  if(!r.segs.length)return '<div style="font-size:.74rem">no times found</div>';
+  return `<div style="font-size:.74rem;margin:.1rem 0"><b>${esc(tlDur(r.total))}</b> in all · ${r.segs.length} times read
+    <span style="display:inline-flex;gap:.2rem;flex-wrap:wrap"><button data-fftlcopy="totals" style="${sty}" title="time at each top-level item">📋 Totals</button>
+    <button data-fftlcopy="clean" style="${sty}" title="every item with a start and an end">📋 Clean log</button>
+    <button data-fftlcopy="linear" style="${sty}" title="start - end; activity; parent; ...; top level -- in time order">📋 Linear log</button></span></div>
+    <pre style="font-size:.72rem;white-space:pre-wrap;margin:.1rem 0;max-height:12rem;overflow:auto">${esc(r.totalsText)}</pre>`;}
 function ffTxHTML(){
   let v='';try{v=localStorage.getItem('hc.fftx')||'';}catch(_){}
   let L=[];try{L=txAll();}catch(_){}
@@ -11100,10 +11126,151 @@ function ffTxHTML(){
       <span style="margin-left:auto;display:flex;gap:.2rem">
       <button data-fftxundo title="put back the text before the last transform" style="font-size:.72rem">↶</button>
       <button data-fftxcopy title="copy the box" style="font-size:.72rem">📋</button></span></div>
+    <div style="display:flex;flex-wrap:wrap;gap:.2rem;margin:0 0 .2rem">
+      <button data-fftlcalc="times" style="font-size:.72rem" title="Find every time in the box (10:01a, 908h, 10:02-10:35, 10:35 -, 10:16 (+13m 55s)) and work out what took how long">⏱ Calculate times</button>
+      <button data-fftlcalc="dates" style="font-size:.72rem" title="Find the dates in the box (not counts like 105/15) and the days between them">📅 Calculate dates</button></div>
+    <div data-fftlout>${ffTlOutHTML()}</div>
     <input type="search" data-fftxq="1" value="${esc(_fftxQ)}" placeholder="🔎 search transforms — Enter runs the first" autocomplete="off"
       style="width:100%;box-sizing:border-box;font-size:.78rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">
     <div data-fftxhits style="display:none;flex-wrap:wrap;gap:.2rem;margin-top:.2rem">${L.map(x=>
       `<button data-fftx="${esc(x.id)}" data-fftxk="${esc((x.label+' '+txDesc(x.id).split('\n')[0]).toLowerCase())}" style="font-size:.72rem;display:none" title="${esc(txDesc(x.id).split('\n')[0])}">${esc(x.label)}</button>`).join('')}</div>`;}
+/* 31.24 (2026-12-24): rich paste -> indented lines, and the time-log and
+   date calculators in the floating window's Text module. Pure functions
+   (tlHtmlToText, tlParse, tlDates) so test_timelog_ui.py can drive them. */
+function tlHtmlToText(html){
+  const doc=new DOMParser().parseFromString(String(html||''),'text/html');
+  const out=[];let line='',depth=0;
+  const flush=()=>{const t=line.replace(/[ \u00a0]+$/,'');if(t.trim())out.push('\t'.repeat(depth)+t.replace(/^[ \u00a0]+/,''));line='';};
+  const marg=el=>{const m=parseFloat((el.style&&(el.style.marginLeft||el.style.paddingLeft))||'');
+    return Number.isFinite(m)&&m>0?Math.round(m/(String(el.style.marginLeft||el.style.paddingLeft).includes('in')?0.5:36)):0;};
+  const walk=(n,lv)=>{
+    if(n.nodeType===3){line+=n.nodeValue.replace(/\s*\n\s*/g,' ');return;}
+    if(n.nodeType!==1)return;
+    const tag=n.tagName;
+    if(tag==='BR'){flush();depth=lv;return;}
+    if(tag==='SCRIPT'||tag==='STYLE')return;
+    const block=/^(P|DIV|LI|H[1-6]|TR|BLOCKQUOTE|PRE)$/.test(tag);
+    let nl=lv;
+    if(tag==='UL'||tag==='OL'){for(const c of n.childNodes)walk(c,lv+1);return;}
+    if(block){flush();nl=lv+marg(n)+(tag==='BLOCKQUOTE'?1:0);depth=Math.max(0,tag==='LI'?nl-1:nl);
+      if(tag==='LI')line+='- ';}
+    if(tag==='TD'&&line)line+='\t';
+    for(const c of n.childNodes)walk(c,nl);
+    if(block){flush();depth=lv;}};
+  walk(doc.body,0);flush();
+  return out.join('\n');}
+
+// Indent levels from leading tabs/spaces (a tab counts 4), mapped to depths
+// by a stack, so mixed indents still nest.
+function tlLines(text){
+  const out=[],stack=[];
+  for(const raw of String(text||'').split(/\r?\n/)){
+    if(!raw.trim())continue;
+    const m=/^[\t ]*/.exec(raw)[0];
+    const w=[...m].reduce((s,c)=>s+(c==='\t'?4:1),0);
+    while(stack.length&&stack[stack.length-1]>w)stack.pop();
+    if(!stack.length||stack[stack.length-1]<w)stack.push(w);
+    const depth=stack.length-1;
+    const t=raw.slice(m.length).replace(/^(?:[-*•◦▪‣·]|\d{1,3}[.)]|[a-z][.)]|[ivx]{1,4}[.)])\s+/i,'');
+    out.push({depth,text:t});}
+  return out;}
+
+// Times: 10:01a, 9:19, 12:28:05p, 908h, 1030h. Never 78/0 or 105/15 (a
+// slash is never a time), never "0:9:19" (a minute needs two digits).
+const TL_TIME=/(?<![\d:\/.])(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s?([ap])\.?m?\.?)?(?![\d\/:])|(?<![\d:\/.])([0-2]?\d)([0-5]\d)h(?![a-z])/gi;
+const TL_GAP=/^\s*\(\+\s*(?:(\d+)\s*h\s*)?(?:(\d+)\s*m\s*)?(?:(\d+)\s*s)?\s*\)/i;
+function tlSecs(m){
+  let h,mi,s=0,ap='';
+  if(m[5]!==undefined){h=+m[5];mi=+m[6];}else{h=+m[1];mi=+m[2];s=+(m[3]||0);ap=(m[4]||'').toLowerCase();}
+  if(h>23||mi>59||s>59)return null;
+  if(ap==='p'&&h<12)h+=12;if(ap==='a'&&h===12)h=0;
+  return {t:h*3600+mi*60+s,ap:!!ap||m[5]!==undefined||h>12};}
+function tlFmt(t){t=Math.round(t/60)*60;t=((t%86400)+86400)%86400;const h=Math.floor(t/3600),m=Math.floor(t%3600/60);
+  return (h%12||12)+':'+String(m).padStart(2,'0');}
+function tlDur(s){s=Math.max(0,Math.round(s/60));const h=Math.floor(s/60),m=s%60;return h?h+'h '+String(m).padStart(2,'0')+'m':m+'m';}
+
+function tlParse(text){
+  const lines=tlLines(text),path=[],segs=[];
+  // A log is not in time order (one line can run all morning while the
+  // next ones happen), so no time is read relative to the line before.
+  // Without a/p, 1:00-6:59 is afternoon: these are working-day logs.
+  const norm=v=>v.ap?v.t:(v.t<7*3600?v.t+43200:v.t);
+  lines.forEach((ln,i)=>{
+    path.length=ln.depth;path[ln.depth]=ln.text;ln.path=path.slice(0,ln.depth);ln.i=i;
+    const toks=[];TL_TIME.lastIndex=0;let m;
+    while((m=TL_TIME.exec(ln.text))){const v=tlSecs(m);if(v)toks.push({v,a:m.index,b:m.index+m[0].length});}
+    let from=0;
+    for(let k=0;k<toks.length;k++){
+      const tk=toks[k],after=ln.text.slice(tk.b),nx=toks[k+1];
+      const what=ln.text.slice(from,tk.a);                     // the words before this time
+      const between=nx?ln.text.slice(tk.b,nx.a):'';
+      let g;
+      if(nx&&/^\s*(?:-|–|—|to)\s*$/i.test(between)){g={s:norm(tk.v),e:norm(nx.v)};k++;from=nx.b;}
+      else if(/^\s*(?:-|–|—)\s*(?:$|[;,)\]]|[^\d\s])/.test(after)&&!/^\s*-\s*\d/.test(after)){
+        g={s:norm(tk.v),e:null};from=tk.b;}                     // "10:35 -": a start
+      else{const t=norm(tk.v),gp=TL_GAP.exec(after);
+        if(gp){const d=(+(gp[1]||0))*3600+(+(gp[2]||0))*60+(+(gp[3]||0));g={s:t-d,e:t,gap:1};from=tk.b+gp[0].length;}
+        else{g={s:null,e:t};from=tk.b;}}                       // a stamp: when it was done
+      g.ln=ln;g.what=what;g.n=segs.length;segs.push(g);}});
+  // fill the unknowns from the neighbours IN TIME: a missing start is the
+  // latest time (a start or an end, in any heading) before it; a missing
+  // end, the next start after it
+  const key=g=>g.s!==null?g.s:g.e;
+  const byT=segs.slice().sort((a,b)=>key(a)-key(b)||a.n-b.n);
+  byT.forEach((g,k)=>{
+    if(g.s===null){let p=null;
+      for(const x of segs)if(x!==g)for(const t of [x.s,x.e])if(t!==null&&t<g.e&&(p===null||t>p))p=t;
+      g.s=p===null?g.e:p;g.inferS=true;}});
+  byT.forEach((g,k)=>{
+    if(g.e===null){const n=byT.slice(k+1).find(x=>x.s>=g.s);g.e=n?n.s:g.s;g.inferE=true;}
+    if(g.e<g.s)g.e=g.s;});
+  const tops=new Map();
+  for(const g of segs){const top=g.ln.depth?g.ln.path[0]:g.ln.text;
+    if(!tops.has(top))tops.set(top,[]);tops.get(top).push([g.s,g.e]);}
+  const union=iv=>{iv=iv.slice().sort((a,b)=>a[0]-b[0]);let tot=0,cs=null,ce=null;
+    for(const [s,e] of iv){if(cs===null||s>ce){if(cs!==null)tot+=ce-cs;cs=s;ce=e;}else ce=Math.max(ce,e);}
+    return cs===null?0:tot+ce-cs;};
+  const totals=[...tops].map(([top,iv])=>({top,secs:union(iv)}));
+  const all=union(segs.map(g=>[g.s,g.e]));
+  const strip=t=>String(t).replace(/\s*\(\+[^)]*\)/g,'').replace(new RegExp(TL_TIME.source,'gi'),'').replace(/\(\s*\d+\s*[hms][^)]*\)/g,'')
+    .replace(/\s*(?:-|–|—)\s*(?=$|[;,])/g,'').replace(/\s*;\s*(?:;\s*)+/g,'; ').replace(/\s{2,}/g,' ').replace(/^[\s;,-]+|[\s;,-]+$/g,'');
+  const lead=ln=>strip(ln.text.split(TL_TIME)[0]||ln.text)||strip(ln.text);
+  const rng=g=>g.s===g.e?tlFmt(g.e):tlFmt(g.s)+'-'+tlFmt(g.e)+' ('+tlDur(g.e-g.s)+')';
+  const by=new Map();for(const g of segs){if(!by.has(g.ln))by.set(g.ln,[]);by.get(g.ln).push(g);}
+  const clean=lines.map(ln=>{const gs=by.get(ln)||[];
+    if(!gs.length)return '\t'.repeat(ln.depth)+strip(ln.text);
+    if(gs.length===1)return '\t'.repeat(ln.depth)+rng(gs[0])+' '+strip(ln.text);
+    return '\t'.repeat(ln.depth)+lead(ln)+'\n'+gs.map(g=>'\t'.repeat(ln.depth+1)+rng(g)+' '+(strip(g.what)||lead(ln))).join('\n');}).join('\n');
+  const linear=segs.slice().sort((a,b)=>a.s-b.s||a.e-b.e||a.n-b.n).map(g=>{const act=strip(g.what)||lead(g.ln),ctx=[];
+    if(act!==lead(g.ln))ctx.push(lead(g.ln));
+    for(const p of g.ln.path.slice().reverse())ctx.push(strip(p.split(TL_TIME)[0]||p)||strip(p));
+    return [tlFmt(g.s)+' - '+tlFmt(g.e),act,...ctx].join('; ');}).join('\n');
+  const totalsText=totals.map(x=>tlDur(x.secs)+'\t'+(strip(x.top.split(TL_TIME)[0]||x.top)||strip(x.top))).join('\n')
+    +(totals.length?'\n'+tlDur(all)+'\tTotal (overlaps counted once)':'');
+  return {segs,totals,total:all,totalsText,clean,linear};}
+
+// Dates: 2026-06-06, 6/6/2026, 6/6/26, Oct 29 2025, June 16th, 2026; never
+// a count like 15/2 or 105/15 (a slash date needs its year).
+const TL_MON='jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+function tlDates(text,year){
+  const t=String(text||''),found=[];
+  const add=(i,y,mo,d,raw)=>{const dt=new Date(Date.UTC(y,mo-1,d));
+    if(dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d)found.push({i,raw,ms:dt.getTime()});};
+  let m;const iso=/(?<![\d\/-])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d-])/g;
+  while((m=iso.exec(t)))add(m.index,+m[1],+m[2],+m[3],m[0]);
+  const us=/(?<![\d\/])(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?![\d\/])/g;
+  while((m=us.exec(t)))add(m.index,m[3].length===2?2000+(+m[3]):+m[3],+m[1],+m[2],m[0]);
+  const mn=new RegExp('\\b('+TL_MON+')\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b','gi');
+  const yr=year||new Date().getFullYear();
+  while((m=mn.exec(t))){const mo=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(m[1].slice(0,3).toLowerCase())+1;
+    add(m.index,m[3]?+m[3]:yr,mo,+m[2],m[0]);}
+  found.sort((a,b)=>a.i-b.i);
+  const day=864e5,fmt=ms=>new Date(ms).toISOString().slice(0,10);
+  const rows=found.map((f,k)=>fmt(f.ms)+'\t'+f.raw+(k?'\t'+((f.ms-found[k-1].ms)/day>=0?'+':'')+Math.round((f.ms-found[k-1].ms)/day)+' days':''));
+  let span='';
+  if(found.length>1){const lo=Math.min(...found.map(f=>f.ms)),hi=Math.max(...found.map(f=>f.ms));
+    span='\n'+Math.round((hi-lo)/day)+' days from '+fmt(lo)+' to '+fmt(hi);}
+  return {dates:found,text:rows.join('\n')+span};}
 let _fftxQ='';
 function ffTxFilter(inp){
   _fftxQ=inp.value;
@@ -11362,9 +11529,26 @@ function ffBind(doc){
     const t=e.dataTransfer&&e.dataTransfer.getData('text/plain');if(!t)return;
     e.preventDefault();const c=ffClips();c[+(s.dataset.ffcopy!=null?s.dataset.ffcopy:s.dataset.ffclip)]=t;ffClipsSet(c);
     if(focusWin)focusWin._ffEdit=null;renderFocusFloat();toast('dropped '+t.length+' characters into a slot');});
+  doc.addEventListener('paste',e=>{                                    // 31.24
+    if(!e.target||e.target.id!=='fftx')return;
+    const html=e.clipboardData&&e.clipboardData.getData('text/html');
+    if(!html||!/<(?:li|ul|ol|p|div|br|blockquote)\b/i.test(html))return;
+    const t=tlHtmlToText(html);if(!t)return;
+    e.preventDefault();const box=e.target,a=box.selectionStart,b=box.selectionEnd;
+    box.value=box.value.slice(0,a)+t+box.value.slice(b);box.selectionStart=box.selectionEnd=a+t.length;
+    try{localStorage.setItem('hc.fftx',box.value);}catch(_){}});
   doc.addEventListener('click',async e=>{
     const tb=e.target.closest('[data-fftx]');
     if(tb){ffTxRun(doc,tb.dataset.fftx);return;}
+    const tc=e.target.closest('[data-fftlcalc]');                       // 31.24
+    if(tc){const box=doc.getElementById('fftx');if(!box)return;
+      try{_ffTl=tc.dataset.fftlcalc==='dates'?{kind:'dates',r:tlDates(box.value)}:{kind:'times',r:tlParse(box.value)};}
+      catch(err){toast('could not read the times: '+err.message,true);return;}
+      for(const o of doc.querySelectorAll('[data-fftlout]'))o.innerHTML=ffTlOutHTML();return;}
+    const tcp=e.target.closest('[data-fftlcopy]');
+    if(tcp){const v=ffTlText(tcp.dataset.fftlcopy);if(!v){toast('nothing to copy',true);return;}
+      try{await doc.defaultView.navigator.clipboard.writeText(v);toast('copied '+tcp.textContent.trim());}
+      catch(_){const ok=_copyByCommand(doc,v);toast(ok?'copied':'the browser would not copy',!ok);}return;}
     if(e.target.closest('[data-fftxundo]')){const u=doc.defaultView._fftxUndo,box=doc.getElementById('fftx');
       if(u&&u.length&&box){box.value=u.pop();try{localStorage.setItem('hc.fftx',box.value);}catch(_){}}
       else toast('nothing to undo');return;}
@@ -21892,6 +22076,8 @@ function expPanelsInit(){
       toast('section moved -- kept in this browser');});}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',expPanelsInit);
 else expPanelsInit();
+// 31.24: the ⧉ floating window is offered before any profile is read
+setTimeout(()=>{try{renderFocusChip();}catch(_){}},0);
 
 // Drag reorder. HTML5 drag rather than pointer maths because the list is short,
 // the rows are a fixed shape, and the browser already does the hit-testing.
