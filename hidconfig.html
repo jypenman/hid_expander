@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.20</title>
+<title>HID Config 31.20.1</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -1891,6 +1891,7 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
       <label style="margin:0;display:inline"><input type="checkbox" id="osauto2"> engine auto-switch (no browser)</label>
       <label style="margin:0;display:inline" title="When pinned, the OS you chose here always wins and background detection can never change it. Unpin only if you move the Pi between machines and want it to work that out for itself.">
         <input type="checkbox" id="ospin"> <b>pin this OS</b> (detection can't override)</label>
+      <label style="margin:0;display:inline" title="Windows turns the NumLock light on for a keyboard it has just set up; macOS never does. With this on, no NumLock light within a few seconds of plugging Pi1 in means macOS. Leave it off if your PC keeps NumLock off."><input type="checkbox" id="osnlmac"> no NumLock light after plugging in = <b>macOS</b></label>
       <label style="margin:0;display:inline">default: <select id="osdefault" style="width:auto"></select></label>
       <span style="flex:1"></span>
       <button id="osadd">＋ Add OS</button>
@@ -2062,6 +2063,10 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.20.1',items:[
+   {t:'OS tab: “no NumLock light after plugging in = macOS” (your choice; off by default)',k:'osnlmac'},
+   {t:'…and the page’s own OS (on connect) still beats it',k:'osnlmac'},
+   {t:'…and the OS tab shows the NumLock light Pi1 last saw',k:'osnlmac'}]},
  {v:'31.20',items:[
    {t:'Choosing an OS no longer pins it: it holds until Pi1 is next plugged in, then Pi1 detects again (only the OS tab’s pin box pins for good)',k:'ostoggle'},
    {t:'On connecting, the page tells Pi1 this computer’s OS; Pi1 also reads the NumLock light (on = Windows)',k:'ostoggle'},
@@ -18748,6 +18753,10 @@ function renderOsTab(){
   $('osauto2').checked=cfg.os_autoswitch!==false;
   $('osauto2').onchange=()=>{cfg.os_autoswitch=$('osauto2').checked;toast('⬆ Save to device to apply');};
   // 31.20: off unless ticked (choosing an OS no longer pins it)
+  // 31.20.1: no NumLock light after a replug = macOS (Josh's option)
+  $('osnlmac').checked=cfg.os_numlock_off_mac===true;
+  $('osnlmac').onchange=()=>{cfg.os_numlock_off_mac=$('osnlmac').checked;
+    toast(($('osnlmac').checked?'no NumLock light after plugging in will mean macOS':'NumLock off will prove nothing')+' — ⬆ Save to device');};
   $('ospin').checked=cfg.os_pinned===true;
   $('ospin').onchange=()=>{cfg.os_pinned=$('ospin').checked;
     toast(($('ospin').checked?'OS pinned — detection cannot change it, even after a replug'
