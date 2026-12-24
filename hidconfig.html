@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.20.1</title>
+<title>HID Config 31.21</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -108,7 +108,14 @@ input:focus-visible,textarea:focus-visible,.dockgrip:focus-visible{
 #debugmon:not(:has(#evon.rec)) #evoff{opacity:.45;filter:grayscale(1)}
 #topright{position:absolute;top:.35rem;right:0;display:flex;flex-direction:column;
   align-items:flex-end;gap:.2rem;max-width:18rem}
+/* 31.21: the shortcut being learned wraps inside the column instead of
+   spilling left over the buttons */
+/* 31.21: a "?" whose tooltip holds the detail */
+.edq{display:inline-block;min-width:1.1em;text-align:center;border:1px solid var(--line);
+  border-radius:999px;font-size:.7rem;line-height:1.1em;cursor:help;color:var(--mut)}
+#topright #focuschip{white-space:normal!important;max-width:100%;box-sizing:border-box}
 #topbar.topbar{padding-right:18.5rem}   /* id: the .topbar rule below sets padding */
+#topbar.topbar{align-content:flex-start}   /* 31.21: rows packed at the top */
 @media(max-width:800px){#topright{position:static;margin-left:auto}#topbar.topbar{padding-right:0}}
 .topbar{position:sticky;top:0;z-index:60;
   background:Canvas;border-bottom:1px solid var(--line);
@@ -337,10 +344,21 @@ label.inl input{margin:0}
 .testtbl{border-collapse:collapse;font-size:.78rem}.testtbl td,.testtbl th{padding:.15rem .5rem;border-bottom:1px solid var(--line,#ddd);text-align:right}
 .testtbl th:first-child,.testtbl td:first-child{text-align:left}
 /* --- benchmark strip + preferences (20.7.3) --- */
-.benchstrip{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;
-  margin:.15rem 0 .5rem;font-size:.8rem;min-height:1.4rem}
-.bcell{display:inline-flex;align-items:baseline;gap:.25rem;padding:.1rem .5rem;
-  border:1px solid var(--line);border-radius:999px;background:var(--panel)}
+.benchstrip{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .55rem;
+  margin:0 .4rem;font-size:.74rem;min-height:1.2rem}
+/* 31.21: the strip squeezed -- plain figures, no pill round each, so the
+   Read / Save / Download buttons fit on the title's row */
+.bcell{display:inline-flex;align-items:baseline;gap:.2rem;padding:0;border:0;
+  background:none;white-space:nowrap}
+.benchstrip .txmini{padding:0 .3rem;font-size:.7rem}
+/* 31.21: one Connect button that says the state (blue / green / amber) */
+#connect.on{background:var(--ok);border-color:var(--ok);color:#fff}
+#connect.stale{background:var(--warn);border-color:var(--warn);color:#111}
+#conn{display:none}
+/* 31.21: Debug monitors and Copy / Paste share a line while both are shut */
+.dbgrow{display:flex;flex-wrap:wrap;gap:0 .6rem;align-items:flex-start}
+.dbgrow>details{flex:1 1 14rem;min-width:0}
+.dbgrow>details[open]{flex-basis:100%}
 .bcell .blab{opacity:.6;font-size:.72rem}
 .bcell b{font-variant-numeric:tabular-nums}
 .benchstrip .bage{font-size:.72rem}
@@ -728,9 +746,8 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
   <div id="prefsbody"></div>
 </div>
 
-  <button class="primary" id="connect">Connect</button>
+  <button class="primary" id="connect" title="Connect to Pi1 over USB">Connect</button>
   <span class="status off" id="conn">disconnected</span>
-  <span style="flex:1"></span>
   <button id="read" disabled>⬇ Read device</button>
   <button id="write" class="primary" disabled>⬆ Save to device</button>
   <button id="dl" disabled>💾 Download profile</button>
@@ -763,7 +780,7 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
       <textarea id="qnote" rows="1" spellcheck="true"
         placeholder="✎ New HID Note — ⌘/Ctrl+Enter saves"
         title="Type a note; ⌘+Enter (Ctrl+Enter) saves it to HID Notes on the Pi, timestamped, exactly as ;;n;; does. Grows as you type, up to half the screen; drag the corner to resize. Esc leaves it; the draft is kept in this browser."
-        style="width:17rem;min-height:1.6rem;max-height:50vh;resize:both;font:inherit;font-size:.82rem;
+        style="width:13rem;min-height:1.6rem;max-height:50vh;resize:both;font:inherit;font-size:.82rem;
                padding:.2rem .4rem;vertical-align:middle;background:var(--bg);color:var(--fg);
                border:1px solid var(--line);border-radius:6px"></textarea></span>
     <!-- 31.4: Special Notes boxes ticked "on the page" -->
@@ -822,22 +839,10 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
   <div class="tab" data-t="mw" id="tab-mw" style="display:none">✍ Mouse writing</div>
 </div>
 
-<div class="bar" id="profbar">
-  <span class="muted"><b>On-device profiles:</b></span>
-  <span id="curprof" class="status" title="the profile this config was last saved as / loaded from">working config (unsaved)</span>
-  <select id="proflist" style="width:auto;min-width:160px" disabled><option>(connect first)</option></select>
-  <button id="profload" disabled>Load selected</button>
-  <input type="text" id="profname" placeholder="new profile name" style="width:170px">
-  <button id="profsave" disabled>Save current as profile</button>
-  <button id="profbackups" disabled title="every Save to device writes a timestamped backup on the Pi">🕘 Backups…</button>
-  <button id="histbtn" title="Browse saved versions and undo individual changes">↺ History…</button>
-  <button id="bklocal" title="Download EVERYTHING currently loaded in this browser as one file, on this computer. Works with the device disconnected.">💾 Back up to this computer</button>
-  <label class="inl" title="Load a bundle saved with the button to its left. Nothing reaches the Pi until you press Save.">📂 Restore file<input type="file" id="bkrestore" accept=".json,application/json" style="display:none"></label>
-  <span style="flex:1"></span>
-  <label style="margin:0;display:inline">🕓 <select id="tzsel" style="width:auto"></select></label>
-  <label style="margin:0;display:inline" title="How an expansion removes the trigger text. Shift+Left selects (safer outside text fields); Backspace deletes.">⌫ <select id="erasesel" style="width:auto"><option value="backspace">Backspace</option><option value="shift_left">Shift+Left select</option></select></label>
-</div>
 
+
+<!-- 31.21 -->
+<div class="dbgrow">
 <details class="dbg" id="debugmon" data-uikey="debug"><summary>🐞 Debug monitors</summary>
   <div style="padding:0 1rem 1rem">
   <div class="bar"><button id="evon" disabled>▶ Events</button>
@@ -898,6 +903,7 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
   </div>
   </div>
 </details>
+</div>
 
 <div id="page-map">
  <details id="devsection" data-uikey="devices" style="margin:.2rem 0 .5rem">
@@ -1177,6 +1183,25 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
 </div>
 
 <div id="page-log" style="display:none">
+<!-- 31.21: profiles, backups, history and restore live here now (they were
+     a bar under the tabs on every page) -->
+<details class="panel" id="profdock" data-uikey="profdock" style="margin-bottom:.5rem"><summary style="cursor:pointer;font-weight:600">📦 Profiles, backups and restore</summary>
+<div class="bar" id="profbar">
+  <span class="muted"><b>On-device profiles:</b></span>
+  <span id="curprof" class="status" title="the profile this config was last saved as / loaded from">working config (unsaved)</span>
+  <select id="proflist" style="width:auto;min-width:160px" disabled><option>(connect first)</option></select>
+  <button id="profload" disabled>Load selected</button>
+  <input type="text" id="profname" placeholder="new profile name" style="width:170px">
+  <button id="profsave" disabled>Save current as profile</button>
+  <button id="profbackups" disabled title="every Save to device writes a timestamped backup on the Pi">🕘 Backups…</button>
+  <button id="histbtn" title="Browse saved versions and undo individual changes">↺ History…</button>
+  <button id="bklocal" title="Download EVERYTHING currently loaded in this browser as one file, on this computer. Works with the device disconnected.">💾 Back up to this computer</button>
+  <label class="inl" title="Load a bundle saved with the button to its left. Nothing reaches the Pi until you press Save.">📂 Restore file<input type="file" id="bkrestore" accept=".json,application/json" style="display:none"></label>
+  <span style="flex:1"></span>
+  <label style="margin:0;display:inline">🕓 <select id="tzsel" style="width:auto"></select></label>
+  <label style="margin:0;display:inline" title="How an expansion removes the trigger text. Shift+Left selects (safer outside text fields); Backspace deletes.">⌫ <select id="erasesel" style="width:auto"><option value="backspace">Backspace</option><option value="shift_left">Shift+Left select</option></select></label>
+</div>
+</details>
   <!-- 24.3: one tab for every history: what you changed, versions on the Pi,
        what changed in the app. 29.29: the roadmap (what's next) first. -->
   <!-- 29.29 (2026-10-13): the roadmap: read on demand (s0 `roadmap`); each
@@ -2063,6 +2088,16 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.21',items:[
+   {t:'One Connect button: blue Connect, green ✓ Connected, amber ⚠ Not responding; click Connected to disconnect',k:'connect'},
+   {t:'The latency figures squeezed onto the title’s row (212k, date in the tooltip), with Read / Save / Download beside them; ⏸ once sampling has paused',k:'benchstrip'},
+   {t:'Pi1 stops timing keys after 100,000 samples and measures 2,000 more once a month',k:'benchstrip'},
+   {t:'The ≡ page list fills in when the page loads (it stayed empty until a tab change)',k:'pagemaptg'},
+   {t:'Profiles, backups, History and restore moved into the Changes tab (📦)',k:'profdock'},
+   {t:'Debug monitors and Copy / Paste share a line while both are shut',k:'debugmon'},
+   {t:'The shortcut being learned wraps inside the top-right column instead of covering the buttons; HID Note box the width of Search',k:'qnote'},
+   {t:'Preferences → Layout → Text size (A− / A+)',k:'prefs'},
+   {t:'Mapping editor: “A” — Layer 1; key codes and naming notes behind a “?”; the first column of “Everything on this key” wraps',k:'editor'}]},
  {v:'31.20.1',items:[
    {t:'OS tab: “no NumLock light after plugging in = macOS” (your choice; off by default)',k:'osnlmac'},
    {t:'…and the page’s own OS (on connect) still beats it',k:'osnlmac'},
@@ -3151,12 +3186,22 @@ let _lastRx=0,_liveTimer=null;
 const LIVE_PING_MS=6000;     // how often we poke the Pi while idle
 const LIVE_STALE_MS=15000;   // silence beyond this is reported as stale
 
+// 31.21: the Connect button shows what #conn holds (that span is hidden):
+// blue Connect, green Connected, amber Not responding.
+function connBtnSync(){
+  const b=$('connect'),c=$('conn');if(!b||!c)return;
+  const st=c.classList.contains('stale')?'stale':c.classList.contains('on')?'on':'off';
+  b.classList.toggle('primary',st==='off');
+  b.classList.toggle('on',st==='on');b.classList.toggle('stale',st==='stale');
+  b.textContent=st==='on'?'✓ Connected':st==='stale'?'⚠ Not responding':'Connect';
+  b.title=st==='on'?'Connected to Pi1 — click to disconnect'
+    :st==='stale'?(c.title||'No reply from Pi1')+' — click to reconnect':'Connect to Pi1 over USB';}
 function markAlive(){
   _lastRx=Date.now();
   if(_perfStale){_perfStale=false;perfMsg('Pi1 answering again','done');}
   const el=$('conn');
   if(el&&el.classList.contains('stale')){
-    el.className='status on';el.textContent='connected';}}
+    el.className='status on';el.textContent='connected';connBtnSync();}}
 
 function checkLive(){
   if(!device)return;
@@ -3168,6 +3213,7 @@ function checkLive(){
     el.title='No reply from the Pi for '
       +Math.round((Date.now()-_lastRx)/1000)+'s. The USB link may have gone '
       +'away; press Connect again.';
+    connBtnSync();
   }else{
     // A PING is one report and the Pi answers PONG; cheap enough to run while
     // idle, and it is the only thing that can distinguish "quiet" from "gone".
@@ -3179,7 +3225,8 @@ if(on){markAlive();
   if(!_liveTimer)_liveTimer=setInterval(checkLive,LIVE_PING_MS);}
 else{if(_liveTimer){clearInterval(_liveTimer);_liveTimer=null;}
   $('conn').title='';}
-['read','write','dl','evon','evoff','clear','expread','expwrite','expwrite2','btscan','btlist','btpairlog','profload','profsave','engstat','setsave'].forEach(i=>{const el=$(i);if(el)el.disabled=!on;});}
+['read','write','dl','evon','evoff','clear','expread','expwrite','expwrite2','btscan','btlist','btpairlog','profload','profsave','engstat','setsave'].forEach(i=>{const el=$(i);if(el)el.disabled=!on;});
+connBtnSync();}
 function pad(a){const u=new Uint8Array(RPT);u.set(a.slice(0,RPT));return u;}
 async function send(a,q=true){if(!device)return;await device.sendReport(0,pad(a));
 if(!q)log('→ 0x'+a[0].toString(16),'tx');}
@@ -3468,6 +3515,12 @@ async function _putFileNow(fid,obj){
   await send([PUT_END]);
 }
 $('connect').onclick=async()=>{
+  // 31.21: connected (and answering) -> offer to disconnect
+  if(device&&!$('conn').classList.contains('stale')){
+    if(!confirm('Disconnect this page from Pi1?\n\n(Your keyboard keeps working; only this page stops talking to Pi1.)'))return;
+    const d=device;device=null;setConn(false);
+    try{await d.close();}catch(_){}
+    toast('disconnected from Pi1');return;}
   if(!('hid'in navigator)){alert('WebHID unavailable (use Chrome/Edge).');return;}
   const ds=await navigator.hid.requestDevice({filters:[{vendorId:0x1d6b}]});
   if(!ds.length)return;
@@ -14386,7 +14439,7 @@ function renderComboEd(ed){
     <p class="muted" style="margin:.1rem 0 .5rem;font-size:.76rem">${c.dev
       ?('Fires only when every key comes from <b>'+esc(devName(c.dev))+'</b>.')
       :'Fires when these keys are pressed together on <b>any</b> device.'} Combos fire on any layer.</p>`;
-  ed.innerHTML=`<h2 style="font-size:1rem">${esc(title)} — layer ${layer}</h2>
+  ed.innerHTML=`<h2 style="font-size:1rem">${esc(title)} — Layer ${layer}</h2>
     <p class="muted" style="font-size:.78rem">These keys pressed together (within ${c.window_ms||60} ms) fire one action; the keys are swallowed. <b>Shift-click</b> another key on a wireframe to add it, or a member to remove it.</p>
     ${scopeTabs}
     <div class="row"><div style="min-width:0">
@@ -14647,11 +14700,11 @@ function keyFeaturesHTML(dev,u){
       :x.osOnly?`<span class="muted">only on ${esc(x.osOnly)}</span>`
       :x.skipped?'<span class="muted">skipped in Windows option/alt mode</span>'
       :x.state?`<span class="muted">${esc(x.state)}</span>`:'<span style="color:var(--ok)">on</span>';
-    return `<tr${x.off?' style="opacity:.55"':''}><td style="white-space:nowrap"><b>${esc(x.what)}</b></td>
+    return `<tr${x.off?' style="opacity:.55"':''}><td style="min-width:5.5rem"><b>${esc(x.what)}</b></td>
       <td>${esc(x.how)}${x.note?`<div class="muted" style="font-size:.7rem">pack says: “${esc(x.note)}”</div>`:''}</td>
       <td class="muted">${esc(x.src||'')}${x.groups&&x.groups.length?'<br>group: '+x.groups.map(esc).join(', '):''}</td><td>${st}</td></tr>`;};
   return `<details id="edkeyall" open style="margin:.2rem 0 .45rem;font-size:.76rem"><summary style="cursor:pointer"><b>Everything on this key</b>
-    <span class="muted">· ${f.length} · named as the wireframe's centre label (what the computer is sent)</span></summary>
+    <span class="muted">(${f.length})</span> <span class="edq" title="Named as the wireframe's centre label (what the computer is sent)">?</span></summary>
     ${f.length?`<table style="width:100%">${f.map(row).join('')}</table>`:'<div class="muted">nothing but itself</div>'}</details>`;}
 function renderEditor(){
   _renderEditorBody();
@@ -14660,7 +14713,11 @@ function renderEditor(){
   try{tapsLayout();}catch(e){console.warn('tapsLayout',e);}       // 30.10
   // 29.24.4: what the clicked key IS -- its code, usage and meaning
   if(sel&&sel.type==='key'&&sel.id!=null){const ed=$('editorbody');
-    if(ed)ed.insertAdjacentHTML('afterbegin',`<div class="muted" id="edkeyid" style="font-size:.74rem;margin-bottom:.3rem">This key: ${esc(keyIdentity(sel.id))}</div>`
+    if(ed)ed.insertAdjacentHTML('afterbegin',(()=>{
+      // 31.21: the name, with its codes behind the ?
+      const idt=keyIdentity(sel.id),cut=idt.indexOf(' · ');
+      const nm=cut<0?idt:idt.slice(0,cut),more=cut<0?'':idt.slice(cut+3);
+      return `<div class="muted" id="edkeyid" style="font-size:.74rem;margin-bottom:.3rem">This key: “${esc(nm)}”${more?` <span class="edq" title="${esc(more)}">?</span>`:''}</div>`;})()
       +keyFeaturesHTML(sel.dev||'',sel.id));}
   if(!sel||!sel.edit||(sel.type!=='btn'&&sel.type!=='key'))return;
   const ins=sharedInputs(sel);if(ins.length<2)return;
@@ -15041,7 +15098,7 @@ function _renderEditorBody(){
   // hold.
   const _isScrollDir=isBtn&&(sel.id===20||sel.id===21);
   const layerOpt=(layer===0&&!_isScrollDir)?`<option value="layer" ${ui.press==='layer'?'selected':''}>Hold → Layer…</option>`:'';
-  ed.innerHTML=`<h2 style="font-size:1rem">${isBtn?btnTitle:(KEYS[canon]||'?')}${physTag}${baseTag} — layer ${layer}${layerBadge}</h2>
+  ed.innerHTML=`<h2 style="font-size:1rem">“${isBtn?btnTitle:(KEYS[canon]||'?')}”${physTag}${baseTag} — Layer ${layer}${layerBadge}</h2>
   ${scopeSel}
   ${identBlock}
   <div class="row"><div>
@@ -15214,7 +15271,7 @@ function _renderEditorBody(){
 }
 function renderWheelEd(ed){
   const cur=cfg.wheel_by_layer[layer]||['pass'];
-  ed.innerHTML=`<h2 style="font-size:1rem">Wheel — layer ${layer}</h2>
+  ed.innerHTML=`<h2 style="font-size:1rem">Wheel — Layer ${layer}</h2>
   <select id="wmode">
     <option value="pass" ${cur[0]==='pass'?'selected':''}>Accelerated passthrough</option>
     <option value="scale" ${cur[0]==='scale'?'selected':''}>Scaled ×N</option>
@@ -20922,7 +20979,12 @@ function pfLoad(){
 /* 27.8: page-wide look settings, applied as CSS variables. A browser
    preference like the benchmark recipe, not profile config: it is how this
    screen looks, and it must not travel to the Pi. */
+// 31.21: Preferences → Layout → Text size, 70-160 % (100 = the browser's)
+function pfFontPct(){
+  const v = +((PREFS.look || {}).fontpct ?? 100);
+  return isFinite(v) ? Math.max(70, Math.min(160, Math.round(v))) : 100;}
 function pfApplyLook(){
+  document.documentElement.style.fontSize = pfFontPct() === 100 ? '' : pfFontPct() + '%';
   const v = +((PREFS.look || {}).btnpad);
   document.documentElement.style.setProperty('--btnpad',
     String(isFinite(v) ? Math.max(0, Math.min(0.6, v)) : 0.1));
@@ -21028,8 +21090,10 @@ function pfRenderStrip(stats){
     const v = (s[src] || {})[field];
     if(v === undefined || v === null) continue;
     const label = (rawLabel === undefined ? expr : rawLabel).trim();
+    // 31.21: counts in thousands (212k), so the strip stays short
     const num = (typeof v === 'number')
-      ? (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1))
+      ? (field === 'n' && v >= 10000 ? Math.round(v / 1000) + 'k'
+         : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1))
       : v;
     const unit = (src === 'lat' || src === 'link') && typeof v === 'number'
       && field !== 'n' ? 'ms' : '';
@@ -21037,9 +21101,13 @@ function pfRenderStrip(stats){
       (label ? `<span class="blab">${esc(label)}</span>` : '') +
       `<b>${esc(String(num))}${unit}</b></span>`);
   }
+  // 31.21: the date is in the tooltip, and a paused sampler says so
+  el.title = (s._age ? 'measured ' + s._age.replace(/^· /, '') : '')
+    + (s.lat && s.lat.paused ? '\nsampling paused at ' + s.lat.n
+       + ' samples; it measures again for a while once a month' : '');
   el.innerHTML = (cells.join('') || '<span class="muted">recipe matched nothing</span>')
-    + ` <span class="muted bage">${esc(s._age || '')}</span>`
-    + ' <button data-pfa="run" class="txmini">▶</button>'
+    + (s.lat && s.lat.paused ? ' <span class="muted" title="sampling paused (enough samples); measures again monthly">⏸</span>' : '')
+    + ' <button data-pfa="run" class="txmini" title="Run a benchmark">▶</button>'
     + ' <button data-pfa="open" class="txmini" title="Preferences (⌘, / Ctrl+,)">⚙</button>';
 }
 
@@ -21203,7 +21271,18 @@ const PF_SECTIONS = {
 
   look: () => {
     const v = +((PREFS.look || {}).btnpad ?? 0.1);
+    const fs = pfFontPct();
     return `
+    <div class="pfrow">
+      <label>Text size</label>
+      <button data-pfa="font-down" class="txmini" title="Smaller">A−</button>
+      <span id="pf-fontv" style="min-width:3rem;text-align:center;display:inline-block">${fs}%</span>
+      <button data-pfa="font-up" class="txmini" title="Larger">A+</button>
+      <button data-pfa="font-reset" class="txmini">reset</button>
+      ${pfHelp('What this changes', `
+        <p>The size of all the page's text (and what scales with it). Kept in
+        this browser only.</p>`)}
+    </div>
     <div class="pfrow">
       <label for="pf-btnpad">Button spacing</label>
       <input type="range" id="pf-btnpad" min="0" max="0.6" step="0.05" value="${v}" style="width:12rem">
@@ -21383,6 +21462,14 @@ function pfInit(){
       case 'run':   pfRunBenchmark(); break;
       case 'headpad-reset':
         (PREFS.look = PREFS.look || {}).headpad = 0.25; pfSave(); pfApplyLook(); pfRender(); break;
+      case 'font-up': case 'font-down': case 'font-reset': {
+        const L = PREFS.look = PREFS.look || {};
+        const cur = pfFontPct();
+        const act = t.dataset.pfa;
+        L.fontpct = act === 'font-reset' ? 100
+          : Math.max(70, Math.min(160, cur + (act === 'font-up' ? 10 : -10)));
+        pfSave(); pfApplyLook(); const o = $('pf-fontv'); if(o) o.textContent = L.fontpct + '%';
+        break; }
       case 'btnpad-reset':
         (PREFS.look = PREFS.look || {}).btnpad = 0.1; pfSave(); pfApplyLook(); pfRender(); break;
       case 'recipe-reset':
@@ -23266,10 +23353,15 @@ function pageMapSetOpen(open){
   let open=window.innerWidth>=1100;
   try{const v=localStorage.getItem('hc.pagemap');if(v!==null)open=v==='1';}catch(_){}
   pageMapSetOpen(open);
-  tg.onclick=()=>pageMapSetOpen(!$('pagemap').classList.contains('open'));
+  // 31.21: built on load too, not only on a tab change -- it stayed empty
+  // until you switched tabs
+  setTimeout(pageMapBuild,400);
+  tg.onclick=()=>{const o=!$('pagemap').classList.contains('open');
+    pageMapSetOpen(o);if(o)pageMapBuild();};
   let t=null;
   window.addEventListener('scroll',()=>{if(t)return;t=setTimeout(()=>{t=null;pageMapSpy();},120);},{passive:true});
   document.addEventListener('toggle',()=>setTimeout(pageMapSpy,30),true);
+  addEventListener('load',()=>setTimeout(pageMapBuild,800));
 })();
 pfInit();
 // 27.8: the Copy/Paste "about" caret. Remembered in this browser only (a
