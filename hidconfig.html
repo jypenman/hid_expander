@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.17</title>
+<title>HID Config 31.18</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2062,6 +2062,10 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.18',items:[
+   {t:'Wireframes: Shift+click a key whose Fn version is several keys in a row to make that run do something else (a key, macro, text, or nothing)',k:'fnview'},
+   {t:'A remapped run shows on the key in the Fn view (“1, 2 → Hello”)',k:'fnview'},
+   {t:'A chord sent with Fn (Ctrl+C) points to the chord rules instead',k:'fnview'}]},
  {v:'31.17',items:[
    {t:'Wireframes: ＋ Fn key puts Fn on the wireframe as a movable key; clicking it selects the Fn view',k:'fnview'},
    {t:'Wireframes: with Fn selected, Shift+click a key to remap what it sends with Fn',k:'fnview'},
@@ -5769,7 +5773,8 @@ function fnPaint(d,lay,div){
       el.addEventListener('click',e=>{e.stopPropagation();toggle();},true);}
     if(!on||!k.fn)return;
     const lbl=_fnLabel(k.fn),known=_fnKnown(k.fn),c=el.querySelector('.kcenter');
-    const show=lbl+(known?' · '+known:'');
+    const ra=k.fn.seq&&runAction(d.id,k.fn.seq);   // 31.18: a remapped run
+    const show=ra?lbl+' → '+actShort(ra):lbl+(known?' · '+known:'');
     if(c){c.textContent=show;c.classList.add('heldcenter');}
     else el.insertAdjacentHTML('beforeend',`<span class="chip">Fn: ${esc(show)}</span>`);
     el.title='with Fn: '+show+' — Shift+click to remap what it sends with Fn'+(el.title?' — '+el.title:'');
@@ -5818,11 +5823,48 @@ function _isFnEl(k){return /^fn$/i.test((k.label||'').trim());}
 function fnRemap(d,k,i){
   const f=k.fn;if(!f)return;
   if(f.seq){const ch=_fnChord(f.seq);
-    toast('With Fn this key sends '+(ch||'several keys in a row')+'. Remapping a run of keys needs the engine to treat it as one trigger, which it cannot yet.',true);return;}
+    if(ch){toast('With Fn this key sends '+ch+', a chord: remap it as a chord rule (Ctrl/Alt/Shift+key) in the mapping editor.',true);return;}
+    if(f.seq.some(x=>x.u==null||FN_MODN[x.u])){toast('With Fn this key sends a run with a mouse button or a modifier in it, which cannot be a trigger.',true);return;}
+    runEdit(d,k,f.seq);return;}
   const lbl='Fn+'+(k.label||(k.u!=null?(KEYS[k.u]||MODS[k.u]||''):btnLabel(k.btn))||'?');
   sel=f.b!=null?{type:'btn',id:f.b,phys:f.b,label:lbl,dev:d.id,edit:true}
     :{type:'key',id:f.u,i,dev:d.id,label:lbl,edit:true};
   render();}
+/* 31.18 (2026-12-23): a run of keys a device sends with Fn (k.fn.seq) as
+   one trigger -- key_runs_by_device {dev: {"u1,u2": action}}, keyed on the
+   physical usages. Read with runAction; written only by Save / Remove in
+   this panel. */
+function runKey(seq){return seq.map(x=>x.u).join(',');}
+function runAction(dev,seq){
+  const t=cfg&&cfg.key_runs_by_device&&cfg.key_runs_by_device[dev];
+  return t?t[runKey(seq)]||null:null;}
+function runEdit(d,k,seq){
+  const old=document.getElementById('runed');if(old)old.remove();
+  const cur=runAction(d.id,seq);let a=cur||['macro',1];
+  const box=document.createElement('div');box.id='runed';
+  box.style.cssText='position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.6rem;min-width:18rem;box-shadow:0 4px 18px rgba(0,0,0,.35)';
+  box.innerHTML=`<div style="font-weight:600;margin-bottom:.3rem">Fn+${esc(k.label||KEYS[k.u]||'?')} on ${esc(d.name)}</div>
+    <div class="muted" style="font-size:.76rem;margin-bottom:.4rem">With Fn it sends <b>${esc(_fnLabel({seq}))}</b> in a row. When this device sends that run, do instead:</div>
+    <div class="muted" style="font-size:.72rem;margin-bottom:.4rem">Every ${esc(KEYS[seq[0].u]||usageName(seq[0].u))} from this keyboard then waits up to ${(cfg.key_run_ms||80)} ms to see whether the rest follows.</div>
+    ${actionPickerHTML('runa',a)}
+    <div style="display:flex;gap:.3rem;margin-top:.5rem">
+      <button id="runsave" class="primary" style="flex:1">Save</button>
+      ${cur?'<button id="rundel">Remove (send the run as it is)</button>':''}
+      <button id="runx">Cancel</button></div>`;
+  document.body.appendChild(box);
+  actionPickerBind('runa',a,v=>{a=v;});
+  const close=()=>box.remove();
+  $('runx').onclick=close;
+  $('runsave').onclick=()=>{
+    cfg.key_runs_by_device=cfg.key_runs_by_device||{};
+    const t=cfg.key_runs_by_device[d.id]=cfg.key_runs_by_device[d.id]||{};
+    t[runKey(seq)]=a;profileTouched();close();render();
+    toast('Fn+'+(k.label||KEYS[k.u]||'?')+' → '+actShort(a)+' (save to the device to use it)');};
+  if(cur)$('rundel').onclick=()=>{
+    const t=cfg.key_runs_by_device[d.id];delete t[runKey(seq)];
+    if(!Object.keys(t).length)delete cfg.key_runs_by_device[d.id];
+    if(!Object.keys(cfg.key_runs_by_device).length)delete cfg.key_runs_by_device;
+    profileTouched();close();render();};}
 /* 29.20 (2026-10-08): group tags. Each group's elements on this device are
    clustered (within 1.6 units); a dotted line in the group's colour goes to
    the biggest cluster, and to the second when it has 2+ elements and crosses
