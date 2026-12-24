@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.19</title>
+<title>HID Config 31.20</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -2062,6 +2062,10 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.20',items:[
+   {t:'Choosing an OS no longer pins it: it holds until Pi1 is next plugged in, then Pi1 detects again (only the OS tab’s pin box pins for good)',k:'ostoggle'},
+   {t:'On connecting, the page tells Pi1 this computer’s OS; Pi1 also reads the NumLock light (on = Windows)',k:'ostoggle'},
+   {t:'The OS button and OS tab show the OS Pi1 is actually running, and whether it was detected, chosen or pinned',k:'ostoggle'}]},
  {v:'31.19',items:[
    {t:'Baseline per OS: a keyboard can be one thing on Windows and another on the Mac (e.g. Alt key = Ctrl on Windows, Cmd on the Mac)',k:'editor'},
    {t:'Baseline editor: “every OS” / “on mac only” — the second edits that OS’s Baseline (as on every OS, itself, disabled, a modifier or a key)',k:'editor'},
@@ -3287,7 +3291,7 @@ normalize();snapCfg();render();updateCurProf();initTz();updateOsBtn();featureApp
       else if(fid===8){testRuns=testApplyLabels((obj&&obj.runs)||[]);testHistMeta=obj||{};renderTestHistory();}
       else if(fid===FROM_MAC_FID){_ffMacPrev=fromMacPreview((obj||{}).text);_ffMacBig=String((obj||{}).text||'').length>40000;const w=_fromMacWaiters;_fromMacWaiters=[];w.forEach(r=>r(obj||{}));}   // 30.27; 30.32 its preview
       else if(fid===3){
-        lastEng=obj;try{perfMsgEngine(obj);}catch(_){}try{liveUsageAdopt(obj.usage_live);}catch(e){console.warn('usage_live',e);}adoptEffective(obj);adoptAdvertised(obj);updateConStat();
+        lastEng=obj;try{perfMsgEngine(obj);}catch(_){}try{adoptLiveOs(obj);}catch(_){}try{liveUsageAdopt(obj.usage_live);}catch(e){console.warn('usage_live',e);}adoptEffective(obj);adoptAdvertised(obj);updateConStat();
         try{tcWarnShow();}catch(e){}   // 30.28
         if($('mwsec')&&$('mwsec').open)try{renderMouseWrite();}catch(e){}   // 29.2
         // 26.5: the Test tab asks for a FRESH status at the start and end of
@@ -3490,7 +3494,7 @@ $('connect').onclick=async()=>{
                                              // quiet; the Text Transform
                                              // tab can pull it at once.
   txScheduleLoad();
-  setTimeout(applyBrowserOS,2600);           // this browser's OS == the
+           // this browser's OS == the
                                              // host OS. 20.7.3: an
                                              // at-startup benchmark waits
                                              // for the quiet window after
@@ -3513,6 +3517,7 @@ $('connect').onclick=async()=>{
   { const L=PREFS.look||{};
     if(L.evauto) eventsOn(Math.max(1,+L.evsecs||60)); }
   syncClock();   // Bug 2: push this browser's clock to the Pi on every connect
+  try{applyBrowserOS();}catch(_){}   // 31.20: and this browser's OS
 };
 function updateOsBtn(){
   const b=$('ostoggle');if(!b||!cfg)return;
@@ -3521,7 +3526,7 @@ function updateOsBtn(){
   const icon=ui==='win'?'🪟':ui==='mac'?'':'💻';
   b.textContent=`${icon} ${ui}`+(eng&&eng!==ui?' ⚠':'');
   b.title=(eng&&eng!==ui)?`UI has ${ui} but the engine is running ${eng} — ⬆ Save to device`:
-    'Active OS profile. Click to cycle; full control in the OS tab.';
+    'Active OS profile'+(lastEng&&lastEng.os_pinned?' (pinned in the OS tab)':lastEng&&lastEng.os_held?' (chosen by hand; detects again when Pi1 is next plugged in)':' (detected)')+'. Click to choose another; full control in the OS tab.';
   // 19.2 BF2 #3: the engine running the WRONG OS silently disables every
   // OS-scoped rule -- the real reason imported shortcut sets "did nothing".
   const w=$('oswarn');if(!w)return;
@@ -3540,18 +3545,31 @@ function updateOsBtn(){
     w.style.display='block';
     const dis=$('oswarndismiss');
     if(dis)dis.onclick=()=>{window._osWarnDismissed=want;w.style.display='none';};
-    $('oswarnfix').onclick=()=>{cfg.active_os=want;updateOsBtn();
-      recordChanges();putFile(0,cfg);
-      toast('switching device to '+want+' — reloads in ~2 s');
-      setTimeout(()=>getFile(3),2500);};
+    $('oswarnfix').onclick=()=>chooseOs(want);
   }else w.style.display='none';}
+/* 31.20 (2026-12-23): choosing an OS is a HOLD, not a pin: Pi1 switches
+   now (pickos) and keeps it until it is next unplugged and plugged in,
+   then detects again. os_choice_at tells the engine a saved active_os was
+   chosen (a save without it leaves the live OS alone). The OS tab's
+   checkbox is the only permanent pin. */
+function chooseOs(os){
+  cfg.active_os=os;cfg.os_choice_at=Date.now();
+  if(device)pfCmd('pickos '+os);
+  updateOsBtn();if($('page-os').style.display!=='none')renderOsTab();
+  toast('OS = '+os+(device?'':' — ⬆ Save to device to apply')+' (until Pi1 is next plugged in; then it detects again)');}
+/* 31.20: the engine's live OS (detection can change it) is what the page
+   shows and edits against; mirrored into cfg and its snapshot so it is not
+   an unsaved edit. The engine ignores a saved active_os without a new
+   os_choice_at, so saving it changes nothing. */
+function adoptLiveOs(o){
+  if(!cfg||!o||!o.active_os||cfg.active_os===o.active_os)return;
+  cfg.active_os=o.active_os;
+  if(_cfgSnap){try{const s=JSON.parse(_cfgSnap);s.active_os=o.active_os;_cfgSnap=JSON.stringify(s);}catch(_){}}
+  updateOsBtn();if($('page-os')&&$('page-os').style.display!=='none')renderOsTab();}
 $('ostoggle').onclick=()=>{
   if(!cfg){toast('connect first',true);return;}
   const oses=osKnown();const i=oses.indexOf(cfg.active_os||'win');
-  cfg.active_os=oses[(i+1)%oses.length];
-  cfg.os_pinned=true;                 // choosing by hand is a manual choice
-  updateOsBtn();if($('page-os').style.display!=='none')renderOsTab();
-  toast('OS set to '+cfg.active_os+' (pinned) — ⬆ Save to device to apply');};
+  chooseOs(oses[(i+1)%oses.length]);};
 $('read').onclick=()=>getFile(0);
 $('write').onclick=()=>{recordChanges();putFile(0,cfg);};
 $('dl').onclick=()=>{const a=document.createElement('a');
@@ -18620,19 +18638,15 @@ function osKnown(){
 function osProf(os){cfg.os_profiles=cfg.os_profiles||{};
   return cfg.os_profiles[os]=cfg.os_profiles[os]||{};}
 function applyBrowserOS(){
-  if(!cfg)return;
+  // 31.20: on connect, tell Pi1 this browser's OS (WebHID runs only on the
+  // computer Pi1 is plugged into). Changes nothing in cfg; the engine
+  // refuses it while an OS is pinned or chosen since the last replug.
+  if(!cfg||!device)return;
   const b=detectBrowserOS();if(!b)return;
-  // default ON (follow) unless explicitly disabled; add the OS if unknown
   if(cfg.os_follow_browser===false)return;
-  if(!osKnown().includes(b))osProf(b);
-  if(cfg.active_os!==b){cfg.active_os=b;updateOsBtn();
-    if($('page-os').style.display!=='none')renderOsTab();
-    // 31.0: switch the engine now; the config's copy follows on the next Save
-    if(device&&cfg.os_pinned===false){pfCmd('setos '+b);toast('host OS = '+b+' (this browser) — switched');}
-    else toast('detected host OS = '+b+' (this browser) — ⬆ Save to device to apply');}}
+  pfCmd('setos '+b);}
 let osView=null;
-function setActiveOs(os){cfg.active_os=os;cfg.os_pinned=true;updateOsBtn();renderOsTab();
-  toast('active OS = '+os+' — ⬆ Save to device to apply');}
+function setActiveOs(os){chooseOs(os);}
 window.setActiveOs=setActiveOs;
 /* 26.2: the disambiguation page, with its reasoning on the page. */
 function renderDisamb(){
@@ -18724,19 +18738,20 @@ function renderOsTab(){
   const netdet=lastEng&&lastEng.detected_os;
   $('osdetected').innerHTML=`· this browser: <b>${esc(bos||'?')}</b>`
     +(bos?` <a class="mlink" onclick="setActiveOs('${esc(bos)}')">use</a>`:'')
-    +(netdet?` · network-sniff: <b>${esc(netdet)}</b>`:'');
+    +(netdet?` · network-sniff (last seen): <b>${esc(netdet)}</b>`:'')
+    +(lastEng&&lastEng.os_leds!=null?` · NumLock light: <b>${lastEng.os_leds&1?'on (Windows)':'off'}</b>`:'')
+    +(lastEng?` · <b>${lastEng.os_pinned?'pinned':lastEng.os_held?'chosen by hand, until Pi1 is next plugged in':'following detection'}</b>`:'');
   // repurpose the checkbox as "follow this browser's OS on connect"
   $('osautoswitch').checked=cfg.os_follow_browser!==false;
   $('osautoswitch').onchange=()=>{cfg.os_follow_browser=$('osautoswitch').checked;
     toast(($('osautoswitch').checked?'will':'will not')+' follow this browser\'s OS');};
   $('osauto2').checked=cfg.os_autoswitch!==false;
   $('osauto2').onchange=()=>{cfg.os_autoswitch=$('osauto2').checked;toast('⬆ Save to device to apply');};
-  // 20.6.1 BF1: defaults to PINNED. A background sniffer should not be able to
-  // overrule a choice you made by hand.
-  $('ospin').checked=cfg.os_pinned!==false;
+  // 31.20: off unless ticked (choosing an OS no longer pins it)
+  $('ospin').checked=cfg.os_pinned===true;
   $('ospin').onchange=()=>{cfg.os_pinned=$('ospin').checked;
-    toast(($('ospin').checked?'OS pinned — detection cannot change it'
-                             :'OS unpinned — detection may switch it')+' — ⬆ Save to device');};
+    toast(($('ospin').checked?'OS pinned — detection cannot change it, even after a replug'
+                             :'OS unpinned — a choice lasts until Pi1 is next plugged in')+' — ⬆ Save to device');};
   const dsel=$('osdefault');dsel.innerHTML=oses.map(o=>`<option value="${esc(o)}" ${(cfg.default_os||'win')===o?'selected':''}>${esc(o)}</option>`).join('');
   dsel.onchange=()=>{cfg.default_os=dsel.value;toast('default OS (when undetectable) — ⬆ Save to device');};
   // OS selector pills: click = edit that OS column; ★ = default/active
