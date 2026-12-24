@@ -355,6 +355,10 @@ label.inl input{margin:0}
 #connect.on{background:var(--ok);border-color:var(--ok);color:#fff}
 #connect.stale{background:var(--warn);border-color:var(--warn);color:#111}
 #conn{display:none}
+/* 31.23: Preferences opens inside the sticky top bar, so it scrolls itself:
+   taller than the window, its lower half could not be reached and the wheel
+   scrolled the page behind it instead */
+#prefs{flex-basis:100%;max-height:calc(100vh - 9rem);overflow:auto;overscroll-behavior:contain}
 /* 31.21: Debug monitors and Copy / Paste share a line while both are shut */
 .dbgrow{display:flex;flex-wrap:wrap;gap:0 .6rem;align-items:flex-start}
 .dbgrow>details{flex:1 1 14rem;min-width:0}
@@ -1465,13 +1469,10 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
   <div class="perfgrid">
     <div class="panel" id="perfprio">
       <h2 style="font-size:1rem;margin:0">Priorities</h2>
-      <p class="muted" style="font-size:.78rem">Drag to reorder. This is the
-        tie-breaker: when two features want the same millisecond or the same
-        write, the one higher up wins. Saved in this browser only — it is a
-        statement of intent, not configuration, so it never touches the Pi.</p>
+      <p class="muted" style="font-size:.78rem">The order Pi1 actually runs
+        things in when they want the same moment. Fixed: it is how the engine
+        is built (each tier's OS priority in brackets), not a setting.</p>
       <ol id="perfpriolist"></ol>
-      <p class="muted" style="font-size:.72rem;margin:.5rem 0 0">
-        <a href="#" id="perfprioreset">reset to the original order</a></p>
     </div>
     <div class="panel">
       <h2 style="font-size:1rem;margin:0">Features, and what they cost</h2>
@@ -10930,7 +10931,7 @@ function renderFocusFloat(flash){
 /* 30.36: the floating window in sections -- the HID Note box, the
    shortcuts being learned, and Copy & Paste slots kept in this browser only.
    ⠿ on a section's title drags it up or down (hc.ffsec). */
-const FF_SECS={mac:'📶 Copy from Mac & Wi-Fi',note:'✎ HID Note',sn:'🗒 Special Notes',focus:'⌨ Learning',clip:'📋 Copy & Paste (this browser only)',tx:'✂ Text Transform',msg:'📣 Messages'};
+const FF_SECS={mac:'📶 Copy & Wi-Fi',note:'✎ HID Note',sn:'🗒 Special Notes',focus:'⌨ Learning',clip:'📋 Copy & Paste (this browser only)',tx:'✂ Text Transform',msg:'📣 Messages'};
 /* 31.7 (2026-12-22): things that slow the keyboard down, for the floating
    window's Messages section -- Pi1 not answering (the engine restarting during
    a push), the profile reloading after a save, a new engine version, Pi1's
@@ -21800,20 +21801,28 @@ function perfSavePrio(){
   catch(e){ toast('could not save the priority order in this browser', true); }
 }
 
+// 31.23: the tiers the engine really has (s6 NICE_INPUT / NICE_HOUSEKEEPING,
+// the receiver's set_receiver_priority, s0's own nice). Static: the engine
+// never read the old draggable order. Make it draggable again only if it
+// becomes real config.
+const PERF_TIERS = [
+  {t:'Input path', n:'nice −10', items:['Reading keyboards and mice (the Feather receiver too)',
+    'Remapping, layers, chords, combos, tap-hold','Triggering macros and expansions',
+    'Click repeat','Sending reports to the computer']},
+  {t:'Started by input', n:'runs on the input threads', items:['Macros playing',
+    'Expansions typing','Inline and time calculations']},
+  {t:'Housekeeping', n:'nice +10, waits for input to go quiet', items:['Usage recording',
+    'Engine status','Changes & history','Backups','Config reloads']},
+  {t:'The page and side services', n:'nice +10 or separate', items:['This page’s connection',
+    'OS switching','Bluetooth','Text transform']}
+];
 function perfRenderPrio(){
   const ol = $('perfpriolist');
   if(!ol) return;
-  ol.innerHTML = '';
-  perfPrio.forEach((p, i) => {
-    const li = document.createElement('li');
-    li.draggable = true;
-    li.dataset.idx = i;
-    li.dataset.pid = p.id;
-    li.innerHTML = '<span></span><span class="grip">⠿</span>';
-    li.firstChild.textContent = p.label;      // textContent: never trust a label to markup
-    ol.appendChild(li);
-  });
-  mselBind(ol, 'perf', 'li', it => it.dataset.pid, null);
+  ol.innerHTML = PERF_TIERS.map(g => '<li style="cursor:default"><div><b>' + esc(g.t)
+    + '</b> <span class="muted" style="font-size:.72rem">(' + esc(g.n) + ')</span>'
+    + '<div class="muted" style="font-size:.74rem">' + g.items.map(esc).join(' · ')
+    + '</div></div></li>').join('');
 }
 
 // 31.2: the Expansions tab's sections can be dragged into your own order
@@ -23557,10 +23566,6 @@ document.body.appendChild($('editor'));   // 6.3: escape any transformed ancesto
     p.style.top=Math.max(0,Math.min(innerHeight-40,ev.clientY-dy))+'px';});
   window.addEventListener('pointerup',()=>drag=false);})();
 document.querySelectorAll('#toptabs .tab').forEach(t=>t.onclick=()=>switchTab(t.dataset.t));
-$('perfprioreset').onclick=e=>{
-  e.preventDefault();
-  try{ localStorage.removeItem(PERF_LS); }catch(_){}
-  perfPrio=null; renderPerf(); toast('priority order reset');};
 // 29.29: the pills under Usage/Performance/Training. Usage and Training
 // are one page (its own sub-tabs, hidden, still do the switching).
 document.querySelectorAll('#statstabs [data-st]').forEach(p=>p.onclick=()=>{
