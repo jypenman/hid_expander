@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID Config 31.21</title>
+<title>HID Config 31.21.1</title>
 <style>
 /* 20.8.2: --hi (blue) = an action you can press; --pick (amber) = state:
    selected, armed or waiting. */
@@ -108,12 +108,12 @@ input:focus-visible,textarea:focus-visible,.dockgrip:focus-visible{
 #debugmon:not(:has(#evon.rec)) #evoff{opacity:.45;filter:grayscale(1)}
 #topright{position:absolute;top:.35rem;right:0;display:flex;flex-direction:column;
   align-items:flex-end;gap:.2rem;max-width:18rem}
-/* 31.21: the shortcut being learned wraps inside the column instead of
-   spilling left over the buttons */
+/* 31.21: the shortcut being learned wraps instead of spilling over the
+   buttons (31.22: it sits in the button row) */
 /* 31.21: a "?" whose tooltip holds the detail */
 .edq{display:inline-block;min-width:1.1em;text-align:center;border:1px solid var(--line);
   border-radius:999px;font-size:.7rem;line-height:1.1em;cursor:help;color:var(--mut)}
-#topright #focuschip{white-space:normal!important;max-width:100%;box-sizing:border-box}
+#focuschip{white-space:normal!important;max-width:22rem;box-sizing:border-box}
 #topbar.topbar{padding-right:18.5rem}   /* id: the .topbar rule below sets padding */
 #topbar.topbar{align-content:flex-start}   /* 31.21: rows packed at the top */
 @media(max-width:800px){#topright{position:static;margin-left:auto}#topbar.topbar{padding-right:0}}
@@ -748,23 +748,29 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
 
   <button class="primary" id="connect" title="Connect to Pi1 over USB">Connect</button>
   <span class="status off" id="conn">disconnected</span>
-  <button id="read" disabled>⬇ Read device</button>
-  <button id="write" class="primary" disabled>⬆ Save to device</button>
-  <button id="dl" disabled>💾 Download profile</button>
+  <!-- 31.22: short labels, the full name in the tooltip, so the row
+       (Win and 🗒 included) fits on one line -->
+  <button id="read" disabled title="Read device: load the profile from Pi1">⬇ Read</button>
+  <button id="write" class="primary" disabled title="Save to device: send this profile to Pi1">⬆ Save</button>
+  <button id="dl" disabled title="Download profile: save a copy as a file">💾 Download</button>
   <label style="margin:0"><input type="file" id="up" accept=".json" style="display:none">
-    <button onclick="document.getElementById('up').click()">📂 Load profile file</button></label>
+    <button onclick="document.getElementById('up').click()" title="Load profile file">📂 Load</button></label>
   <button id="ostoggle" title="Which OS profile the engine applies (per-OS macro/mapping overlays). Click to switch, then ⬆ Save to device to apply & persist.">🪟 Win</button>
-  <span id="toast"></span>
-  <span id="toasterr" style="display:none;color:var(--err);font-size:.85rem"
-    title="The last error stays until you clear it or another replaces it (27.7)"><span id="toasterrtxt"></span>
-    <button id="toasterrx" style="padding:0 .35rem;margin-left:.25rem" title="Clear">×</button></span>
-  <span style="position:relative;display:inline-block">
+  <span id="msglogwrap" style="position:relative;display:none">
     <button id="msglogbtn" title="Every message this page has shown since it was loaded, with the time. Kept in this page's memory only — nothing is read from or sent to the Pi.">🗒</button>
     <div id="msglog" style="display:none;position:absolute;top:100%;right:0;z-index:60;
       width:32rem;max-width:90vw;max-height:60vh;overflow:auto;margin-top:.2rem;padding:.4rem .6rem;
       background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;
       box-shadow:0 8px 24px rgba(0,0,0,.28);font-size:.8rem"></div>
   </span>
+  <!-- 29.24.1: the current learning focus, on every tab. 31.22: in the
+       button row, not the right-hand column, so that column (which sets
+       the bar's height) is shorter -->
+  <span id="focuschip" style="display:none;font-size:.8rem;border:1.5px solid var(--hi);border-radius:999px;padding:.05rem .45rem;white-space:nowrap"></span>
+  <span id="toast"></span>
+  <span id="toasterr" style="display:none;color:var(--err);font-size:.85rem"
+    title="The last error stays until you clear it or another replaces it (27.7)"><span id="toasterrtxt"></span>
+    <button id="toasterrx" style="padding:0 .35rem;margin-left:.25rem" title="Clear">×</button></span>
   <!-- 29.27 (2026-10-13): fixed top-right column: Search, HID Note, the
        shortcut being learned. -->
   <div id="topright">
@@ -785,8 +791,6 @@ overflow-y:auto;display:flex;flex-direction:column;gap:.5rem}
                border:1px solid var(--line);border-radius:6px"></textarea></span>
     <!-- 31.4: Special Notes boxes ticked "on the page" -->
     <span id="snotepage" data-uikey="snote" style="display:inline-flex;gap:.3rem;vertical-align:middle"></span>
-    <!-- 29.24.1: the current learning focus, on every tab -->
-    <span id="focuschip" style="display:none;font-size:.8rem;border:1.5px solid var(--hi);border-radius:999px;padding:.05rem .45rem;white-space:nowrap"></span>
   </div>
 </div>
 <!-- 31.0: an input no entry claims (it is not used until you add it) -->
@@ -2088,6 +2092,11 @@ const UI_VERSION=(document.title.match(/([\d.]+(?:\s*BF\d+)?)\s*$/)||[])[1]||'?'
 // entry whose key no longer resolves greys out. Maintained by hand beside
 // docs/CHANGELOG.md.
 const VERSION_HISTORY=[
+ {v:'31.21.1',items:[
+   {t:'The top bar is shorter: the shortcut you are learning sits in the button row, 🤖 ask in the Questions heading',k:'focuschip'},
+   {t:'Shorter buttons: ⬇ Read, ⬆ Save, 💾 Download, 📂 Load (full names in the tooltips); Win and 🗒 in the same row',k:'read'},
+   {t:'🗒 appears only once the page has shown a message; Preferences → Layout switches it off',k:'msglogbtn'},
+   {t:'Preferences → Layout: show or hide the latency figures (⚙ stays)',k:'prefs'}]},
  {v:'31.21',items:[
    {t:'One Connect button: blue Connect, green ✓ Connected, amber ⚠ Not responding; click Connected to disconnect',k:'connect'},
    {t:'The latency figures squeezed onto the title’s row (212k, date in the tooltip), with Read / Save / Download beside them; ⏸ once sampling has paused',k:'benchstrip'},
@@ -3159,12 +3168,18 @@ t.textContent=m;t.style.color=bad?'var(--err)':warn?'var(--warn)':'var(--ok)';
 clearTimeout(toast._t);toast._t=setTimeout(()=>t.textContent='',warn?P.fade*1000:3500);
 const now=new Date();_msgLog.push({t:now,m:String(m),bad:!!bad,warn});
 if(_msgLog.length>1000)_msgLog.shift();
+msgIconSync();
 if(P.where==='mouse'){t.textContent='';try{msgByMouse(String(m),bad?'bad':warn?'warn':'ok');}catch(_){}
   if(bad){const e=$('toasterr');if(e)e.style.display='none';}}
 else if(bad){const e=$('toasterr'),x=$('toasterrtxt');
   if(e&&x){x.textContent='⚠ '+_hms(now)+'  '+m;e.style.display='';t.textContent='';}}
 if($('msglog')&&$('msglog').style.display!=='none')renderMsgLog();
 try{perfMsgFromToast(String(m),!!bad);}catch(_){}}
+// 31.22: the 🗒 button appears once the page has shown a message, unless
+// Preferences → Layout turns it off (PREFS.look.msgicon === false).
+function msgIconSync(){const w=$('msglogwrap');if(!w)return;
+  let on=true;try{pfLoad();on=(PREFS.look||{}).msgicon!==false;}catch(_){}
+  w.style.display=on&&_msgLog.length?'inline-block':'none';}
 function renderMsgLog(){const el=$('msglog');if(!el)return;
   el.innerHTML=_msgLog.length
     ?'<div class="muted" style="margin-bottom:.3rem">This page’s messages, newest first — page memory only.</div>'
@@ -11083,14 +11098,17 @@ function snoteHTML(where){
   const txt=snoteTxt(),busy=window._snoteSent||{};
   return snoteClips().map(c=>{const w=snoteWhere(c),show=where==='ff'?w.ff:w.page;
     const tick=(k,lab,t)=>`<label title="${t}" style="font-size:.66rem;opacity:.8;white-space:nowrap"><input type="checkbox" data-snotetick="${esc(c)}:${k}"${w[k]?' checked':''} style="margin:0 .1rem 0 0;vertical-align:middle">${lab}</label>`;
-    const head=`<div style="display:flex;gap:.35rem;align-items:center;font-size:.72rem"><b>${esc(c)}</b>
+    const b=busy[c]!=null;
+    const ask=`<button data-snoteask="${esc(c)}" title="Ask ${esc(aiPrefs().model)} on this computer (⌘/Ctrl+Shift+Enter). Nothing goes to Pi1; the question is not saved as a note." style="font-size:.68rem;padding:0 .35rem;background:none;color:inherit;border:1px solid rgba(128,128,128,.45);border-radius:5px;cursor:pointer;white-space:nowrap">🤖 ask</button>`;
+    // 31.22: on the page the ask button sits in the heading row (one row
+    // shorter, so the top bar is too)
+    const head=`<div style="display:flex;gap:.35rem;align-items:center;font-size:.72rem"><b>${esc(c)}</b>${where==='page'&&show?ask:''}
       <span style="margin-left:auto;display:flex;gap:.4rem">${tick('page','page','show this box at the top of the page')}${tick('ff','floating','show this box in the floating window')}</span></div>`;
     if(!show)return where==='ff'?`<div style="opacity:.6">${head}</div>`:'';
-    const b=busy[c]!=null;
     return `<div style="margin-bottom:.3rem;${where==='page'?'display:inline-block;width:13rem;vertical-align:top':''}">${head}
       <textarea data-snote="${esc(c)}" rows="${where==='page'?1:2}" spellcheck="true"${b?' readonly':''} placeholder="${esc(c)} — ⌘/Ctrl+Enter saves"
         style="${b?'opacity:.55;':''}width:100%;box-sizing:border-box;font:inherit;font-size:.8rem;background:Canvas;color:CanvasText;border:1px solid rgba(128,128,128,.5);border-radius:6px">${esc(txt[c]||'')}</textarea>
-      <div style="display:flex;justify-content:flex-end"><button data-snoteask="${esc(c)}" title="Ask ${esc(aiPrefs().model)} on this computer (⌘/Ctrl+Shift+Enter). Nothing goes to Pi1; the question is not saved as a note." style="font-size:.68rem;padding:0 .35rem;background:none;color:inherit;border:1px solid rgba(128,128,128,.45);border-radius:5px;cursor:pointer">🤖 ask</button></div>
+      ${where==='page'?'':`<div style="display:flex;justify-content:flex-end">${ask}</div>`}
       <div data-snoteai="${esc(c)}" style="max-height:18rem;overflow:auto;font-size:.78rem">${snoteAiHTML(c)}</div></div>`;}).join('');}
 function renderSnotePage(){const h=$('snotepage');if(!h)return;snoteBind(document);
   if(h.contains(document.activeElement))return;      // not while typing in it
@@ -21070,8 +21088,11 @@ function pfRenderStrip(stats){
   const el = $('benchstrip');
   if(!el) return;
   pfLoad();
-  if(!PREFS.bench.show){ el.style.display = 'none'; return; }
+  // 31.22: hidden leaves only ⚙, so Preferences stays one click away
   el.style.display = '';
+  if(!PREFS.bench.show){
+    el.innerHTML = '<button data-pfa="open" class="txmini" title="Preferences (⌘, / Ctrl+,)">⚙</button>';
+    return; }
   const s = stats || pfLastStats;
   if(!s){
     el.innerHTML = '<span class="muted">no benchmark yet</span>' +
@@ -21274,6 +21295,12 @@ const PF_SECTIONS = {
     const fs = pfFontPct();
     return `
     <div class="pfrow">
+      <label><input type="checkbox" id="pf-showlook" ${PREFS.bench.show?'checked':''}> Show the latency figures beside the title</label>
+    </div>
+    <div class="pfrow">
+      <label><input type="checkbox" id="pf-msgicon" ${(PREFS.look||{}).msgicon!==false?'checked':''}> Show 🗒 (the page's messages) once there are any</label>
+    </div>
+    <div class="pfrow">
       <label>Text size</label>
       <button data-pfa="font-down" class="txmini" title="Smaller">A−</button>
       <span id="pf-fontv" style="min-width:3rem;text-align:center;display:inline-block">${fs}%</span>
@@ -21348,7 +21375,7 @@ const PF_SECTIONS = {
         <code>lat.p95|slow ; lat.max|worst</code></p>`)}
     </div>
     <div class="pfrow">
-      <label><input type="checkbox" id="pf-show" ${b.show?'checked':''}> Show the strip under the title</label>
+      <label><input type="checkbox" id="pf-show" ${b.show?'checked':''}> Show the latency figures beside the title</label>
     </div>
     <div class="pfrow">
       <label>Device profile</label>
@@ -21494,7 +21521,8 @@ function pfInit(){
     if(!id || !id.startsWith('pf-')) return;
     const b = PREFS.bench;
     if(id === 'pf-recipe'){ b.recipe = e.target.value; pfRenderStrip(); }
-    else if(id === 'pf-show'){ b.show = e.target.checked; pfRenderStrip(); }
+    else if(id === 'pf-show' || id === 'pf-showlook'){ b.show = e.target.checked; pfRenderStrip(); }
+    else if(id === 'pf-msgicon'){ (PREFS.look = PREFS.look || {}).msgicon = e.target.checked; msgIconSync(); }
     else if(id === 'pf-device') b.device = e.target.value.trim();
     else if(id === 'pf-path')   b.path = e.target.value.trim();
     else if(id === 'pf-startup') b.at_startup = e.target.checked;
